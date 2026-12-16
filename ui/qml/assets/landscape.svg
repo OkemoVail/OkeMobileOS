@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="2280" viewBox="0 0 1080 2280">
+  <!-- Original okemOS landscape, drawn for this shell. No external assets. -->
+  <defs>
+    <linearGradient id="sky" x2="0.35" y2="1"><stop stop-color="#b6d9ef"/><stop offset=".5" stop-color="#e3eced"/><stop offset="1" stop-color="#ece0cc"/></linearGradient>
+    <linearGradient id="ridge" x2=".85" y2="1"><stop stop-color="#f4ede0"/><stop offset=".5" stop-color="#d6c3a3"/><stop offset="1" stop-color="#b4c9ce"/></linearGradient>
+    <linearGradient id="water" x2=".7" y2="1"><stop stop-color="#b4d7e7"/><stop offset=".6" stop-color="#7fa9bd"/><stop offset="1" stop-color="#c6dee5"/></linearGradient>
+    <linearGradient id="sand" x2=".35" y2="1"><stop stop-color="#fcf4e4"/><stop offset="1" stop-color="#d9c5a7"/></linearGradient>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h1080v2280H0z"/>
+  <path fill="url(#ridge)" d="M-80 1510C230 1240 506 1360 753 1120C907 970 1020 1020 1160 920V2280H-80Z"/>
+  <path fill="#faf4e7" opacity=".58" d="M-80 1528C230 1258 506 1378 753 1138C907 988 1020 1038 1160 938V962C990 1047 916 1022 777 1168C490 1440 236 1300-80 1553Z"/>
+  <path fill="url(#water)" d="M-80 1810C145 1510 440 1620 606 1477C821 1290 915 1440 1160 1220V2280H-80Z"/>
+  <path fill="url(#sand)" d="M-80 2190C192 1690 510 1900 721 1720C908 1560 1050 1720 1160 1590V2280H-80Z"/>
+  <path fill="#fff8e9" opacity=".72" d="M-80 2190C192 1690 510 1900 721 1720C908 1560 1050 1720 1160 1590V1611C1020 1750 902 1599 737 1749C504 1947 187 1744-80 2220Z"/>
+</svg>

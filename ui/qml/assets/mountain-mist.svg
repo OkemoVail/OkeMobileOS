@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="2280" viewBox="0 0 360 760">
+  <!-- Original okemOS artwork. Broad, irregular curved ridges dissolve into cold valley mist.
+       SVG gradients and cubic curves only: no unsupported blur/filter rasterization. -->
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#162d49"/><stop offset=".36" stop-color="#456580"/><stop offset=".65" stop-color="#7895aa"/><stop offset="1" stop-color="#233f58"/></linearGradient>
+    <linearGradient id="far" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#456680"/><stop offset=".7" stop-color="#7895aa"/><stop offset="1" stop-color="#809bac"/></linearGradient>
+    <linearGradient id="middle" x1="0" y1="0" x2=".15" y2="1"><stop stop-color="#2c4c69"/><stop offset="1" stop-color="#6d8da2"/></linearGradient>
+    <linearGradient id="near" x1="0" y1="0" x2=".3" y2="1"><stop stop-color="#203f58"/><stop offset="1" stop-color="#10283f"/></linearGradient>
+    <linearGradient id="fog" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#aec2cf" stop-opacity="0"/><stop offset=".48" stop-color="#aec2cf" stop-opacity=".52"/><stop offset="1" stop-color="#aec2cf" stop-opacity="0"/></linearGradient>
+    <radialGradient id="light" cx=".7" cy=".4" r=".7"><stop stop-color="#d7e4ed" stop-opacity=".15"/><stop offset="1" stop-color="#b6c9d8" stop-opacity="0"/></radialGradient>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h360v760H0z"/>
+  <path fill="url(#light)" d="M0 0h360v760H0z"/>
+  <path fill="url(#far)" d="M-15 410C26 387 39 374 63 365C77 360 80 346 94 343C108 341 120 359 134 365C164 378 180 400 203 404C226 408 246 389 263 382C286 375 298 359 317 350C332 344 345 357 375 360V760H-15z"/>
+  <path fill="url(#fog)" d="M0 366h360v162H0z"/>
+  <path fill="url(#middle)" d="M-15 446C11 439 24 416 42 415C64 414 73 437 92 447C110 457 122 475 150 482C191 492 214 472 239 449C265 425 274 395 291 390C307 385 320 411 334 423C349 437 365 434 375 428V760H-15z"/>
+  <path fill="url(#fog)" d="M0 428h360v196H0z"/>
+  <path fill="#355773" opacity=".78" d="M-15 545C28 520 54 503 82 514C113 526 120 544 151 551C193 560 212 548 240 541C282 530 313 494 375 477V760H-15z"/>
+  <path fill="url(#fog)" opacity=".65" d="M0 512h360v154H0z"/>
+  <path fill="url(#near)" d="M-15 590C14 574 43 569 68 579C92 589 107 611 137 623C169 636 197 636 220 623C249 607 267 586 297 584C326 582 349 607 375 600V760H-15z"/>
+  <path fill="#112c43" opacity=".65" d="M-15 701C21 693 46 666 77 668C110 670 135 704 169 711C216 721 237 684 267 680C302 675 324 696 375 680V760H-15z"/>
+</svg>

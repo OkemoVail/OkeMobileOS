@@ -1,0 +1,95 @@
+{
+  "archive": {
+    "block_alignment": 512,
+    "compression": "none",
+    "devices": [
+      {
+        "mode": "0600",
+        "path": "dev/console",
+        "payload_size": 0,
+        "rdevmajor": 5,
+        "rdevminor": 1,
+        "type": "character"
+      }
+    ],
+    "entries": [
+      ".",
+      "init",
+      "dev",
+      "dev/console"
+    ],
+    "format": "newc",
+    "gid": 0,
+    "host_device_nodes_created": false,
+    "mtime": 0,
+    "path": "build/initramfs/initramfs.cpio",
+    "sha256": "192e004357a67042d0da82ff1b7e6ca9599c2a2b9d3dda4ede11d5e20175a8c3",
+    "size": 2560,
+    "uid": 0
+  },
+  "compiler": {
+    "path": "/usr/bin/clang",
+    "sha256": "ff89ab5fa1c49c203cd4eb4fd61acab7672fd34cd8d33762542c1e1218b4f298",
+    "version": "clang version 23.1.5\nTarget: x86_64-pc-linux-gnu\nThread model: posix\nInstalledDir: /usr/bin"
+  },
+  "device_approval": false,
+  "executable": {
+    "elf": {
+      "class": "ELF64",
+      "endianness": "little",
+      "entry": 2101728,
+      "interpreter": null,
+      "load_segments": 2,
+      "machine": "AArch64",
+      "static": true,
+      "type": "ET_EXEC"
+    },
+    "path": "build/initramfs/init",
+    "sha256": "3fd1412a18b8d9422e8fb9e128117be30ca6983d5685d5730a33529a6a904055",
+    "size": 1592
+  },
+  "external_downloads": false,
+  "flags": [
+    "--target=aarch64-linux-gnu",
+    "-fuse-ld=lld",
+    "-std=c11",
+    "-O2",
+    "-Wall",
+    "-Wextra",
+    "-Werror",
+    "-ffreestanding",
+    "-fno-builtin",
+    "-fno-stack-protector",
+    "-fno-pic",
+    "-fno-pie",
+    "-fno-unwind-tables",
+    "-fno-asynchronous-unwind-tables",
+    "-nostdlib",
+    "-static",
+    "-Wl,-no-pie",
+    "-Wl,--build-id=none",
+    "-Wl,-e,_start",
+    "-Wl,-z,max-page-size=4096",
+    "-Wl,-z,noexecstack"
+  ],
+  "integration": {
+    "note": "Previous integrated kernel embeds the old console-less archive; kernel outputs were not rebuilt or modified by this builder.",
+    "previous_archive_sha256": "33a822e60233bb7800932ad9233ca954b13c3727a3938859d53d01bac8a3ee8a",
+    "previous_init_sha256": "bc62ad23a91ef5b621b1a6a5ae365d118abc4d1dae4e35fdf4b9ffe3868b8e5b",
+    "previous_kernel_manifest": "manifests/linux-integrated-build.json",
+    "previous_kernel_matches_this_revision": false
+  },
+  "linker": {
+    "path": "/usr/bin/ld.lld",
+    "sha256": "fa81f80e617ec6a031ae4d8967915520fcce524320735bbe5a867e6f48c0164e",
+    "version": "LLD 23.1.5 (compatible with GNU linkers)"
+  },
+  "runtime_validation": "not performed; host ELF/archive validation only",
+  "schema_version": 1,
+  "sources": {
+    "scripts/build-initramfs.py": "7e776306665824fab8f9045fdea4be3e792ef7cbf487fcb2c8b1959af4d0fbf0",
+    "userspace/init.c": "fb05471b22606e83c11c3f68ae9767f0d13628bbcaf9d9a2da1f0f9b52e216b9"
+  },
+  "status": "host-built experimental candidate; NOT approved for device use",
+  "target": "Linux AArch64; intended experimental okemOS Pixel 4 userspace"
+}

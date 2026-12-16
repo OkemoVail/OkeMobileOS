@@ -1,0 +1,157 @@
+{
+  "schema_version": 1,
+  "status": "experimental-host-integrated-build-succeeded-not-hardware-approved",
+  "hardware_approved": false,
+  "boot_tested": false,
+  "source": {
+    "path": "sources/linux-sm8150",
+    "commit": "8e126dbc4044ef2cec3ebe5754ddb05faa554af6",
+    "modified": false,
+    "clean_including_untracked": true,
+    "package_patches_applied": false
+  },
+  "command": "bash scripts/build-linux-integrated.sh",
+  "script_sha256": "8e8d662fa1ddc83437daac6ab83f031ceae87e4e6639c89133e08aa0dacf121b",
+  "configuration": {
+    "base": "build/linux-sm8150/console/.config",
+    "base_sha256": "f5c95e7d0f6597a908f7f59c9bfc6c436fa377b1a85d51d8d8d6982271475aaa",
+    "resolved": "build/linux-sm8150/integrated/.config",
+    "audit": "build/linux-sm8150/integrated/config-audit.json",
+    "audit_status": "passed",
+    "initramfs_source": "initramfs.cpio",
+    "initramfs_compression": "none",
+    "unrelated_changes": false,
+    "storage_transport_negatives_retained": true
+  },
+  "initramfs": {
+    "manifest": "manifests/initramfs-build.json",
+    "manifest_sha256": "11a8e7f5fb836c702b506bdf1c488f02ae8eb1c2b91f0f47bdde5d8bb94a3f99",
+    "archive_sha256": "192e004357a67042d0da82ff1b7e6ca9599c2a2b9d3dda4ede11d5e20175a8c3",
+    "init_sha256": "3fd1412a18b8d9422e8fb9e128117be30ca6983d5685d5730a33529a6a904055",
+    "entries": [
+      ".",
+      "init",
+      "dev",
+      "dev/console"
+    ],
+    "devices": [
+      {
+        "path": "dev/console",
+        "type": "character",
+        "mode": "0600",
+        "rdevmajor": 5,
+        "rdevminor": 1,
+        "payload_size": 0
+      }
+    ],
+    "embedded": true,
+    "verification": "build/linux-sm8150/integrated/embedded-initramfs-verification.json"
+  },
+  "compiler": {
+    "arch": "arm64",
+    "llvm": "1",
+    "clang": "clang version 23.1.5\nTarget: x86_64-pc-linux-gnu\nThread model: posix\nInstalledDir: /usr/bin",
+    "linker": "LLD 23.1.5 (compatible with GNU linkers)",
+    "bc": "build/linux-sm8150/host-tools/local/bin/bc",
+    "hermetic": false
+  },
+  "limits": {
+    "jobs": 4,
+    "compile_timeout_seconds": 900,
+    "configuration_timeout_seconds": 120,
+    "kill_grace_seconds": 10
+  },
+  "observed_build": {
+    "exit_code": 0,
+    "compile_start_utc": "2026-12-15T14:20:52Z",
+    "compile_end_utc": "2026-12-15T14:20:59Z",
+    "elapsed_seconds": 7,
+    "incremental": true,
+    "objects_seeded_by_private_reflink_or_copy": true,
+    "shared_mutable_hardlinks": false,
+    "targets": [
+      "Image",
+      "qcom/sm8150-google-flame.dtb"
+    ],
+    "vmlinux_elf": "ELF64 little-endian AArch64",
+    "log": "build/linux-sm8150/integrated/build.log",
+    "source_clean_after_build": true
+  },
+  "artifacts": [
+    {
+      "path": "build/linux-sm8150/integrated/.config",
+      "bytes": 148661,
+      "sha256": "06f7ad3ee3279e7e164d3a40c4f3ef3325e50f899db02df35db881fd9e8b6a5e"
+    },
+    {
+      "path": "build/linux-sm8150/integrated/arch/arm64/boot/Image",
+      "bytes": 17393672,
+      "sha256": "eb255612b13452d55c5b74d46d7cfb22b80308e26a4644c6c4262f5aaae0fb72"
+    },
+    {
+      "path": "build/linux-sm8150/integrated/arch/arm64/boot/dts/qcom/sm8150-google-flame.dtb",
+      "bytes": 109042,
+      "sha256": "afa58f38778bb80a0611e45c8714bf2710038cebf18ee79a7ccd26da172d0573"
+    },
+    {
+      "path": "build/linux-sm8150/integrated/vmlinux",
+      "bytes": 164014000,
+      "sha256": "cfab0a9e8882d8d904fe69d0ab094d18d0d7710d5cbbaf0e3ce9bbeb83c40106"
+    },
+    {
+      "path": "build/linux-sm8150/integrated/initramfs.cpio",
+      "bytes": 2560,
+      "sha256": "192e004357a67042d0da82ff1b7e6ca9599c2a2b9d3dda4ede11d5e20175a8c3"
+    },
+    {
+      "path": "build/linux-sm8150/integrated/embedded-initramfs.cpio",
+      "bytes": 2560,
+      "sha256": "192e004357a67042d0da82ff1b7e6ca9599c2a2b9d3dda4ede11d5e20175a8c3"
+    },
+    {
+      "path": "build/linux-sm8150/integrated/config-audit.json",
+      "bytes": 3082,
+      "sha256": "556810cb74a45b1e29c8c6e72d8c780de7dfcd0f43306d10c39819d580e771d9"
+    },
+    {
+      "path": "build/linux-sm8150/integrated/input-validation.json",
+      "bytes": 908,
+      "sha256": "e01a4f1e7de03997bc27b734ca42abb72fa22c3861f5efaec02c90cc71b0b79f"
+    },
+    {
+      "path": "build/linux-sm8150/integrated/embedded-initramfs-verification.json",
+      "bytes": 976,
+      "sha256": "8078e3210b43eba60c1fb12ef1658da08470770016a285c0d09642a79694d10f"
+    },
+    {
+      "path": "build/linux-sm8150/integrated/tests.json",
+      "bytes": 460,
+      "sha256": "f5db1e95b1650ed834b6f71d05ed3a921cd994d80e31d2df6d2d062d7f6aff06"
+    },
+    {
+      "path": "build/linux-sm8150/integrated/tests.log",
+      "bytes": 1316,
+      "sha256": "433c13c269ef1d03fcf18006ef59fc7c178a79a98226c2a3d4023a6a45420c24"
+    }
+  ],
+  "unresolved": [
+    "No runtime execution or handset boot test; /init is a noninteractive message/idle PID 1, not a shell.",
+    "The /dev/console pathname now has character-device rdev 5:1 in the archive; runtime console opening and visible output remain unproven.",
+    "Gadget-only DWC3 lacks drd.o role-switch provider; unchanged PM8150b TCPM graph may fail/defer probe.",
+    "Physical USB enumeration, console descriptors and framebuffer handoff remain unverified.",
+    "Retained charger, regulator, clock and Type-C drivers alter hardware state; storage exclusions are not a no-write proof.",
+    "Boot packaging compatibility, placement, recovery readiness and exact hardware authorization remain separate gates."
+  ],
+  "boundaries": {
+    "source_writes": false,
+    "console_writes": false,
+    "initramfs_inputs_written": false,
+    "downloads": false,
+    "firmware_embedding": false,
+    "privileged_commands": false,
+    "phone_adb_fastboot_usb_operations": false,
+    "drive_mount_partition_operations": false,
+    "passport_access": false,
+    "boot_image_created": false
+  }
+}

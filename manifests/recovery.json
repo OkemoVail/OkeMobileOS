@@ -1,0 +1,17 @@
+{
+  "device": "flame",
+  "build": "RQ3A.211001.001",
+  "android_version": "11",
+  "security_patch": "2021-10-01",
+  "catalog_url": "https://developers.google.com/android/images",
+  "download_url": "https://dl.google.com/dl/android/aosp/flame-rq3a.211001.001-factory-2e1faa99.zip",
+  "published_sha256": "2e1faa99925a18d0f876baf19e3e7b9c2efdaa2dff2b9b898c51b66f44dd5bba",
+  "metadata_verified_date": "2026-12-15",
+  "terms_acknowledgement": "User explicitly agreed and authorized acquisition; official acknowledgement button clicked.",
+  "local_file": "artifacts/recovery/flame-rq3a.211001.001-factory-2e1faa99.zip",
+  "download_verified": true,
+  "hardware_restoration_tested": false,
+  "flash_authorized": false,
+  "download_bytes": 2157451585,
+  "actual_sha256": "2e1faa99925a18d0f876baf19e3e7b9c2efdaa2dff2b9b898c51b66f44dd5bba"
+}

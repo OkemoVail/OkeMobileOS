@@ -1,0 +1,146 @@
+{
+  "boot_tested": false,
+  "boundaries": {
+    "drive_access": false,
+    "input_writes": false,
+    "offline_packager": true,
+    "phone_operations": false,
+    "privileged_operations": false
+  },
+  "checks": {
+    "exact_payloads_and_zero_padding": true,
+    "independent_parser_round_trip": true,
+    "legacy_sha1_id": true,
+    "output_readback_sha256": true,
+    "payload_validation": {
+      "dtb": "FDT v17 magic, exact total size and block bounds passed (not full DT semantic validation)",
+      "kernel": "ARM64 Image magic and effective-size bounds passed; no placement proof",
+      "kernel_effective_image_bytes": 17956864,
+      "ramdisk": "newc metadata and static AArch64 /init ELF validation passed",
+      "ramdisk_entries": [
+        ".",
+        "init"
+      ]
+    },
+    "pinned_input_sizes_and_sha256": true,
+    "two_in_memory_builds_identical": true
+  },
+  "command_line": "console=tty0 rdinit=/init",
+  "effective_memory_placement_proven": false,
+  "exclusions": [
+    "AVB footer/signing",
+    "stock partition-size padding",
+    "second stage/U-Boot",
+    "recovery DTBO",
+    "firmware",
+    "modem payload",
+    "slot/return-path assumptions"
+  ],
+  "format_sources": {
+    "commit": "d2bb0af5ba6d3198a3e99529c97eda1be0b5a093",
+    "definition_and_serializer_hashes_rechecked": true,
+    "header": "include/bootimg/bootimg.h",
+    "manifest": "manifests/sources.json",
+    "serializer": "mkbootimg.py",
+    "source_id": "aosp-mkbootimg-baseline"
+  },
+  "google_abl_ram_acceptance_proven": false,
+  "hardware_approved": false,
+  "input_provenance": [
+    "manifests/linux-console-build.json",
+    "manifests/initramfs-build.json"
+  ],
+  "inputs": {
+    "dtb": {
+      "bytes": 109042,
+      "path": "build/linux-sm8150/console/arch/arm64/boot/dts/qcom/sm8150-google-flame.dtb",
+      "sha256": "afa58f38778bb80a0611e45c8714bf2710038cebf18ee79a7ccd26da172d0573"
+    },
+    "kernel": {
+      "bytes": 17393672,
+      "path": "build/linux-sm8150/console/arch/arm64/boot/Image",
+      "sha256": "c355654c0184e452e37733973c24d5f36d703dc97fd193b65a72d53ccf48389a"
+    },
+    "ramdisk": {
+      "bytes": 2048,
+      "path": "build/initramfs/initramfs.cpio",
+      "sha256": "33a822e60233bb7800932ad9233ca954b13c3727a3938859d53d01bac8a3ee8a"
+    }
+  },
+  "legacy_sha1_id_hex": "dc8d2772d601577d269e8a1cda67865290accc5d000000000000000000000000",
+  "legacy_sha1_id_meaning": "SHA1(payload + LE uint32 size for kernel, ramdisk, empty second, empty recovery DTBO, DTB), zero-extended to 32 bytes; not signing",
+  "output": {
+    "bytes": 17514496,
+    "path": "build/packaging/linux-console-v2-NOT-FOR-DEVICE-use.img",
+    "sha256": "05ea91f925b0e6b53d6d2867ac9f0667f40ee875fa558767884036867f2e29ac"
+  },
+  "parameters": {
+    "dtb_address": 32505856,
+    "kernel_address": 32768,
+    "page": 4096,
+    "ramdisk_address": 16777216,
+    "tags_address": 256
+  },
+  "parameters_meaning": "Explicit serialization test fields only; NOT verified effective physical RAM addresses",
+  "parsed_header": {
+    "board_name": "okemOS-TEST",
+    "cmdline": "console=tty0 rdinit=/init",
+    "declared_aligned_end": 17514496,
+    "dtb_address": "0x1f00000",
+    "dtb_file_offset": 17403904,
+    "dtb_size": 109042,
+    "header_size": 1660,
+    "header_version": 2,
+    "image_bytes": 17514496,
+    "kernel_address": "0x8000",
+    "kernel_file_offset": 4096,
+    "kernel_size": 17393672,
+    "os_version_raw": 0,
+    "page_size": 4096,
+    "ramdisk_address": "0x1000000",
+    "ramdisk_file_offset": 17399808,
+    "ramdisk_size": 2048,
+    "recovery_dtbo_offset": 0,
+    "recovery_dtbo_size": 0,
+    "second_address": "0x0",
+    "second_file_offset": 17403904,
+    "second_size": 0,
+    "tags_address": "0x100"
+  },
+  "raw_address_arithmetic": {
+    "effective_placement_verified": false,
+    "kernel_effective_end_exclusive": "0x1128000",
+    "kernel_ramdisk_overlap_if_fields_used_literally": true,
+    "ramdisk_end_exclusive": "0x1000800"
+  },
+  "schema_version": 1,
+  "status": "ENGINEERING FORMAT TEST ONLY",
+  "stock_command_line_copied": false,
+  "stock_field_comparison": {
+    "matches": {
+      "dtb_address": true,
+      "kernel_address": true,
+      "page": true,
+      "ramdisk_address": true,
+      "tags_address": true
+    },
+    "memory_proof": false,
+    "path": "artifacts/recovery/stock-boot-header.json",
+    "sha256": "bee7d9eacff4d891f091f3b92a6f049b8b65d1369924214598980b711e29c159"
+  },
+  "tooling_sha256": {
+    "scripts/build-initramfs.py": "493ca532dd6f5125aa4e16b5caef75bd1ba73efda0b4329540763d3ec2e2f0f1",
+    "scripts/inspect-stock-boot.py": "4fa25c6e112ea75fdc316da02fdcc5f2691f21e6baf319f2f35a1ef86ad55933",
+    "scripts/package-linux-candidate.py": "f120561d31e04a864b123ad3baa52559f2ed1809fd05d1d03f1fd899167d9740"
+  },
+  "unresolved": [
+    "Google ABL acceptance and relocation",
+    "ARM64 entry/handoff and DT fixups",
+    "Actual memory/reserved-memory safety",
+    "External initramfs handoff",
+    "Framebuffer/USB console functionality",
+    "Platform initialization, storage isolation and power/thermal safety",
+    "Exact hardware approval and attended recovery path"
+  ],
+  "usb_console": "ttyGS0 omitted; gadget binding and console availability unverified"
+}

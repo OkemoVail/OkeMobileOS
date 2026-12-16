@@ -1,0 +1,6 @@
+{
+  "downloads/alpine-virt-3.23.8-x86_64.iso": "5e0879304cfbc433bcafd007f5ef88f6c717020bf739a7636b5d5598fd1b4671",
+  "boot/boot/vmlinuz-virt": "0c41150f2c75a1edf0456ffeb54880837fd9cba86cbf3a351c4a1c94b6ab7978",
+  "boot/boot/initramfs-virt": "86657083a70aed7c9e5c5d93fc97b29f989fd3cc6559f16c50d1e702ae927ee7",
+  "prefix/usr/bin/qemu-system-x86_64": "30e4df64e659597827b767a67e6442fbab6f76e20040484027c6917b71f8eb08"
+}

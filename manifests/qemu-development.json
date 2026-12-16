@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "target": "native-linux-development-vm",
+  "separate_from": "Pixel 4 ARM64 hardware target and existing kernel/build artifacts",
+  "architecture": "x86_64",
+  "emulator": {"version": "11.1.4", "path": "vm/prefix/usr/bin/qemu-system-x86_64", "installation": "private extracted official Arch packages; no install hooks"},
+  "guest": {"distribution": "Alpine Linux", "version": "3.23.8", "kernel": "6.18.60-0-virt", "storage": "RAM-backed live guest with read-only ISO; no persistent disk"},
+  "resources": {"memory_mib": 1024, "cpus": 2, "default_timeout_seconds": 90, "maximum_timeout_seconds": 3600},
+  "network": {"mode": "QEMU user-mode NAT", "host_forwards": [], "public_listeners": [], "bridges": [], "tap": false},
+  "physical_device_passthrough": false,
+  "host_shares": [],
+  "verification": {
+    "qemu_packages": "gpgv signatures valid against official host Arch keyring",
+    "alpine_iso_sha256": "5e0879304cfbc433bcafd007f5ef88f6c717020bf739a7636b5d5598fd1b4671",
+    "alpine_iso_signature": "gpgv good signature; official downloads page fingerprint matched",
+    "alpine_signer": "0482D84022F52DF1C4E7CD43293ACD0907D9495A",
+    "kvm_first_linux_login": "passed",
+    "forced_tcg_linux_login": "passed",
+    "guest_gui_qt_qml": "not installed or verified",
+    "evidence": ["vm/logs/kvm-output.txt", "vm/logs/tcg-smoke.log"],
+    "provenance": "vm/provenance.json",
+    "runtime_hashes": "vm/runtime-sha256.json"
+  },
+  "host_qt": {"qt6_base": "6.12.1-1", "qt6_declarative": "6.12.1-1", "qml": "/usr/bin/qml6", "does_not_establish_guest_runtime": true},
+  "entrypoint": "scripts/run-dev-vm.sh",
+  "documentation": "docs/qemu-development.md",
+  "remaining": ["Install guest-native Qt6/QML packages", "Stage UI-only assets in a read-only archive/data ISO", "Provide guest display stack and private QEMU GUI backend", "Verify guest GUI visually"]
+}

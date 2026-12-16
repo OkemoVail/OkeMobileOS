@@ -1,0 +1,92 @@
+{
+  "schema_version": 1,
+  "date": "2026-12-15",
+  "status": "unresolved-no-approved-layout",
+  "hardware_approved": false,
+  "boot_tested": false,
+  "google_abl_ram_acceptance_proven": false,
+  "effective_memory_placement_proven": false,
+  "layout_arithmetic_passed": false,
+  "documentation": "docs/boot-layout-validation.md",
+  "validator": "scripts/validate-boot-layout.py",
+  "image": {
+    "path": "build/linux-sm8150/integrated/arch/arm64/boot/Image",
+    "file_bytes": 17393672,
+    "sha256": "eb255612b13452d55c5b74d46d7cfb22b80308e26a4644c6c4262f5aaae0fb72",
+    "text_offset": 0,
+    "image_size": 17956864,
+    "flags": 10,
+    "magic": "0x644d5241",
+    "reserved_u64": [0, 0, 0],
+    "pe_offset": 0,
+    "endianness": "little",
+    "kernel_page_bytes": 4096,
+    "placement_bit_3": true,
+    "effective_size_minus_file_bytes": 563192
+  },
+  "current_manifest": {
+    "path": "manifests/linux-integrated-build.json",
+    "sha256": "5e65f7845de8c46513adc7ae0a099cd041807f6a83cbe70c6496d2e437b5605d",
+    "image_bytes_and_checksum_match": true,
+    "dtb_bytes_and_checksum_match": true
+  },
+  "historical_constraints": {
+    "path": "manifests/boot-memory-constraints.json",
+    "sha256": "2d2d69c60f63cbf353433ba5f1432ca6fb1cd63eb818eb2bfe1d578648162ef4",
+    "integrated_image_checksum_match": false,
+    "header_text_offset_image_size_flags_still_match": true,
+    "stale_digest": "0ee37e1ed78625b8fb336b91cbb188867c83d4cda517a39b7ce6ab3cebe5ada4",
+    "static_reservation_count": 25,
+    "evidence_level": "source declarations previously checked in built DTB, not a live map",
+    "historical_files_modified": false
+  },
+  "dtb": {
+    "path": "build/linux-sm8150/integrated/arch/arm64/boot/dts/qcom/sm8150-google-flame.dtb",
+    "bytes": 109042,
+    "sha256": "afa58f38778bb80a0611e45c8714bf2710038cebf18ee79a7ccd26da172d0573",
+    "header_magic_and_total_size_checked": true,
+    "final_memory_fixups_proven": false,
+    "memory_size_source_placeholder": 0
+  },
+  "source_reference": {
+    "linux_commit": "8e126dbc4044ef2cec3ebe5754ddb05faa554af6",
+    "path": "sources/linux-sm8150/Documentation/arch/arm64/booting.rst",
+    "lines": ["53-56", "78-143", "148-155"],
+    "bit3_clear_policy": "conservative closest eligible 2MiB-aligned usable base; not ABL proof"
+  },
+  "observed_validation": {
+    "command": "PYTHONDONTWRITEBYTECODE=1 python3 scripts/validate-boot-layout.py",
+    "exit_code": 2,
+    "explicit_layout_supplied": false,
+    "actual_addresses_inferred": false,
+    "unit_test_command": "PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -p test_boot_layout.py -v",
+    "unit_tests_passed": 32,
+    "synthetic_arithmetic_pass_is_hardware_approval": false,
+    "report_output_policy": "stdout by default; optional output exclusive create, no overwrite"
+  },
+  "unresolved": [
+    "No verified live nonzero RAM banks or complete firmware/security/DMA/ABL reservation map",
+    "No ABL effective placement, temporary-image acceptance, compression or zero-ramdisk evidence",
+    "Final DT selection, overlays, fixups and CPU handoff unproven",
+    "Runtime RAM beyond image_size and source/destination loader lifetimes unproven",
+    "Console, USB, thermal safety, hardware authorization and recovery readiness unresolved"
+  ],
+  "limitations": [
+    "DTB header and digest validation is not full FDT semantic validation",
+    "Static reservations consumed from historical analysis, not independently reparsed",
+    "Explicit caller maps, reservations, attribute regions and placements remain unverified",
+    "No actual physical addresses selected; no boot image generated"
+  ],
+  "boundaries": {
+    "only_four_owned_files_modified": true,
+    "input_artifact_or_source_writes": false,
+    "kernel_rebuild": false,
+    "device_or_memory_access": false,
+    "phone_usb_adb_fastboot_operations": false,
+    "drive_mount_partition_operations": false,
+    "passport_access": false,
+    "privileged_operations": false,
+    "downloads": false,
+    "boot_or_flash": false
+  }
+}

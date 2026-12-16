@@ -1,0 +1,94 @@
+[
+  {
+    "url": "https://fastly.mirror.pkgbuild.com/extra/os/x86_64/capstone-5.0.9-1-x86_64.pkg.tar.zst",
+    "sha256": "76fc16318206289010c1be7977c94d3ee0b48408d5fe3e558c05615a703aa1f5",
+    "verification": "gpgv: signature valid against host Arch keyring"
+  },
+  {
+    "url": "https://fastly.mirror.pkgbuild.com/core/os/x86_64/libaio-0.3.113-5-x86_64.pkg.tar.zst",
+    "sha256": "e746fdedefa9987ad06e918af78976917aba780be8ac51d22dcb9ded324a84ab",
+    "verification": "gpgv: signature valid against host Arch keyring"
+  },
+  {
+    "url": "https://fastly.mirror.pkgbuild.com/extra/os/x86_64/libslirp-4.9.8-1-x86_64.pkg.tar.zst",
+    "sha256": "e8f13a0180a4e26965ecdb5416a9a4f259b1c7d9cfe66e98b11c41dd764c3289",
+    "verification": "gpgv: signature valid against host Arch keyring"
+  },
+  {
+    "url": "https://fastly.mirror.pkgbuild.com/extra/os/x86_64/libxdp-1.6.3-2-x86_64.pkg.tar.zst",
+    "sha256": "4146de33b9b12531064de40cb671537407c2267e4304159f407be92f2c8758a4",
+    "verification": "gpgv: signature valid against host Arch keyring"
+  },
+  {
+    "url": "https://fastly.mirror.pkgbuild.com/extra/os/x86_64/libtraceevent-1:1.9.1-1-x86_64.pkg.tar.zst",
+    "sha256": "9afaf9c4224e92022ad058f62f540e4599f4075e27788aae0e881a7e76c35602",
+    "verification": "gpgv: signature valid against host Arch keyring"
+  },
+  {
+    "url": "https://fastly.mirror.pkgbuild.com/extra/os/x86_64/libtracefs-1.8.4-1-x86_64.pkg.tar.zst",
+    "sha256": "40ba696d72adb08859d1be34318bde2e4d4a219ec4c0c8d5b937b426a3eba540",
+    "verification": "gpgv: signature valid against host Arch keyring"
+  },
+  {
+    "url": "https://fastly.mirror.pkgbuild.com/extra/os/x86_64/ndctl-85-1-x86_64.pkg.tar.zst",
+    "sha256": "8473584f486f93fecefd62240ef1e83194e562c9ff899c1491036edae9e41443",
+    "verification": "gpgv: signature valid against host Arch keyring"
+  },
+  {
+    "url": "https://fastly.mirror.pkgbuild.com/extra/os/x86_64/qemu-common-11.1.4-1-x86_64.pkg.tar.zst",
+    "sha256": "fe1d1d52d76555add7802657e4af566b8a29c55fa650614b25fb9d31a89cc667",
+    "verification": "gpgv: signature valid against host Arch keyring"
+  },
+  {
+    "url": "https://fastly.mirror.pkgbuild.com/extra/os/x86_64/rdma-core-66.0-1-x86_64.pkg.tar.zst",
+    "sha256": "b6725b8e8664789b76581f5491773ac1690a10a6a4e5ee91cbe02ea60976f748",
+    "verification": "gpgv: signature valid against host Arch keyring"
+  },
+  {
+    "url": "https://fastly.mirror.pkgbuild.com/extra/os/x86_64/wolfssl-5.9.4-1-x86_64.pkg.tar.zst",
+    "sha256": "fb71ad533b615c9e58772a05a65490c7ff1288c9109f9a03c2c191bfeadf69e4",
+    "verification": "gpgv: signature valid against host Arch keyring"
+  },
+  {
+    "url": "https://fastly.mirror.pkgbuild.com/extra/os/x86_64/vde2-2.3.3-10-x86_64.pkg.tar.zst",
+    "sha256": "deb9c99fc2334c9410ccf7ac8af68ffb1846df9eb6c02f523c15403052ef1f37",
+    "verification": "gpgv: signature valid against host Arch keyring"
+  },
+  {
+    "url": "https://fastly.mirror.pkgbuild.com/extra/os/x86_64/dtc-1:1.8.1-1-x86_64.pkg.tar.zst",
+    "sha256": "c377d325b42c4250102615e779cdeb67816a176cd0c55c018f7c81920057eb43",
+    "verification": "gpgv: signature valid against host Arch keyring"
+  },
+  {
+    "url": "https://fastly.mirror.pkgbuild.com/extra/os/x86_64/edk2-ovmf-202611-1-any.pkg.tar.zst",
+    "sha256": "dd49c4a4e9369b6f32ec28f70dcbb22203e8d507b323dbacec0974c4de57ec58",
+    "verification": "gpgv: signature valid against host Arch keyring"
+  },
+  {
+    "url": "https://fastly.mirror.pkgbuild.com/extra/os/x86_64/libcbor-0.14.0-1-x86_64.pkg.tar.zst",
+    "sha256": "c6178320776e798dbd9d558cd5891ab2462a10c96c3dbc2dd3624c86ee59cc7e",
+    "verification": "gpgv: signature valid against host Arch keyring"
+  },
+  {
+    "url": "https://fastly.mirror.pkgbuild.com/extra/os/x86_64/qemu-system-x86-firmware-11.1.4-1-x86_64.pkg.tar.zst",
+    "sha256": "6221b36b2ba8b488e2c15b28044017c3796f1681cc457c465d67de705402172e",
+    "verification": "gpgv: signature valid against host Arch keyring"
+  },
+  {
+    "url": "https://fastly.mirror.pkgbuild.com/extra/os/x86_64/seabios-1.17.0-2-any.pkg.tar.zst",
+    "sha256": "edf543abcff088f94779fa1ec81096867fe5bff06b835da8e45c9c5b0e4d5269",
+    "verification": "gpgv: signature valid against host Arch keyring"
+  },
+  {
+    "url": "https://fastly.mirror.pkgbuild.com/extra/os/x86_64/qemu-system-x86-11.1.4-1-x86_64.pkg.tar.zst",
+    "sha256": "d3b28376293adab40bf1493abbdd4fbba80944b9b443fe6edb6b562b27cbac4d",
+    "verification": "gpgv: signature valid against host Arch keyring"
+  },
+  {
+    "url": "https://dl-cdn.alpinelinux.org/alpine/v3.23/releases/x86_64/alpine-virt-3.23.8-x86_64.iso",
+    "sha256": "5e0879304cfbc433bcafd007f5ef88f6c717020bf739a7636b5d5598fd1b4671",
+    "verification": "published HTTPS SHA256 matches; gpgv signature valid",
+    "signer_fingerprint": "0482D84022F52DF1C4E7CD43293ACD0907D9495A",
+    "key_source": "https://www.alpinelinux.org/keys/ncopa.asc"
+  }
+]

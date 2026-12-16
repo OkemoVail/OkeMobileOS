@@ -1,0 +1,133 @@
+{
+  "schema_version": 1,
+  "research_date": "2026-12-15",
+  "target": {"device": "google-flame", "architecture": "aarch64", "soc": "SM8150"},
+  "scope": "Host-only source identity and selected-file provenance; not a build/toolchain lockfile or hardware authorization.",
+  "schema": {
+    "required_top_level": ["schema_version", "research_date", "target", "scope", "schema", "sources", "unresolved"],
+    "source_required": ["id", "repository", "status", "evidence"],
+    "source_optional": ["commit", "observed_ref", "tag", "files", "archives", "notes"],
+    "status_enum": ["verified-source-pin", "verified-ref-observation", "unresolved"],
+    "status_meanings": {
+      "verified-source-pin": "Immutable commit directly verified; selected files only, not complete archive/build or signature verification.",
+      "verified-ref-observation": "Mutable ref and its advertised immutable object were observed on research_date; not selected as a build source.",
+      "unresolved": "No verified immutable source pin; omit unavailable values rather than inventing them."
+    },
+    "file_required": ["path", "git_blob", "bytes", "sha256", "verification"],
+    "file_optional": ["sha512", "recipe_sha512_match"],
+    "file_verification": "retrieved-and-locally-hashed: hashes cover exact decoded/raw source bytes, not Markdown excerpts or HTTP encoding.",
+    "archive_required": ["url", "declared_sha512", "verification"],
+    "archive_verification_enum": ["declared-not-downloaded"],
+    "archive_verification_meaning": "Checksum read from pinned APKBUILD; archive itself not retrieved or compared. Not a verified artifact digest.",
+    "tag_required": ["name", "object", "peeled_commit", "verification"],
+    "hash_formats": {"git_commit_git_blob_tag_object": "40 lowercase hexadecimal characters, Git SHA-1 object identity", "sha256": "64 lowercase hexadecimal characters", "sha512": "128 lowercase hexadecimal characters"},
+    "unresolved_item_required": ["id", "reason"],
+    "missing_values": "Absent properties are unavailable/not applicable. No null, empty-string or placeholder digest is a pin."
+  },
+  "sources": [
+    {
+      "id": "nura-pmaports",
+      "repository": "https://gitlab.nura.eco/nura/pmaports.git",
+      "status": "verified-source-pin",
+      "commit": "e7cd2512e0039f544cfc2f2cec44ae22b2095fff",
+      "observed_ref": "refs/heads/main",
+      "evidence": ["Public HTTPS git ls-remote HEAD/main", "Shallow protocol-v2 tree:0 filtered Git fetch at exact commit and selected blob retrieval"],
+      "notes": ["Current source snapshot; published package index reports -dirty and cannot establish binary build correspondence.", "All listed files retrieved; source recipe shell code was inspected, not executed."],
+      "files": [
+        {"path": "device/testing/device-google-flame/APKBUILD", "git_blob": "2aa9a6c3ffa309e08a9b2a4741300a4894df1b74", "bytes": 855, "sha256": "94279ef7759110b7c9282b89bad2d2b6ee5380e1686c43ead0f49859e8e92fc9", "verification": "retrieved-and-locally-hashed"},
+        {"path": "device/testing/device-google-flame/deviceinfo", "git_blob": "8990d4faa9b8062271ee3adcdbfaa3df312b6db5", "bytes": 845, "sha256": "79a546fa36ebc6f6e5c0bbd7ea7bfb551aee6d31748b4ea86cf35c28f058996e", "sha512": "458f238284bbbabaedae4d4176439e1919a20d614062af50acd843287d65312621d3d38432f27782255afd97808b24c756352f1ec56ded2e33ce13e027793c0f", "recipe_sha512_match": true, "verification": "retrieved-and-locally-hashed"},
+        {"path": "device/testing/linux-postmarketos-qcom-sm8150/APKBUILD", "git_blob": "37eed72dcdb2036965efc12dea8b222c025694ea", "bytes": 2834, "sha256": "40b21d969d872bc2308f71d0efb88303d82d3cad59798206d4caa4214d57462b", "verification": "retrieved-and-locally-hashed"},
+        {"path": "device/testing/linux-postmarketos-qcom-sm8150/config-postmarketos-qcom-sm8150.aarch64", "git_blob": "d20cf4e1f8b03f7025bf27e9853666635b0a040e", "bytes": 252764, "sha256": "01a3f5d964b6e58547c8ba4a2b823051e474565014c74ef242da339d4864dd2d", "sha512": "3c2f9f6b2816935768e025da8b2013ae3092841b7d0b4679d7a87b5944f97687a6e1e9716cb2959d1563354eb08d032e5d2f44483ad526d6bc7cfdcfdc86bc37", "recipe_sha512_match": true, "verification": "retrieved-and-locally-hashed"},
+        {"path": "device/testing/linux-postmarketos-qcom-sm8150/0001-enable-ufs.patch", "git_blob": "3f6c7efcd2be5fb1361f194287077d96b452ec79", "bytes": 903, "sha256": "bef9bd0cc54b925a20cd626c9de230d9d703509a386de968b958df6c14ee9429", "sha512": "316decafef4528b3d8fa9ce1f2c1588048ae0a99adf088d61372d84ff95ae7bf58e5cc0d03d73201f1735f3d523468d98113ac575714930229434a46385a5c3d", "recipe_sha512_match": true, "verification": "retrieved-and-locally-hashed"},
+        {"path": "device/testing/linux-postmarketos-qcom-sm8150/0002-libbpf-Fix-UAF-in-strset__add_str.patch", "git_blob": "4cc77061be8653143759bcd0c7431362ae9fd451", "bytes": 6839, "sha256": "f0a102a3bcd3661116649e11552ea76bf5ad30ee38368350d7ac95c527be374b", "sha512": "a75ad54e77870170a1e33bd8ec68bfa64542791f1c9383da6335f0e7f5da14f10e9fe267d58a3ade8e04d7eb3d82e5ca2354b52b2fa0d363c9bb6d5bec860ba8", "recipe_sha512_match": true, "verification": "retrieved-and-locally-hashed"},
+        {"path": "device/testing/linux-postmarketos-qcom-sm8150/0003-xiaomi-vayu-fix-otg.patch", "git_blob": "0168baedaaddd5a0b2c758e0aed79ca520eb0c1b", "bytes": 797, "sha256": "e270df25eefaf4517c1bbbd23fb2ef0f54d440c249901cbf6e0cb487764b572e", "sha512": "502a77fc69b8ee2b18d554a33ba6939961134c6c4bfc97d697eeed0a5e3a603e5fce89dca8de7d911e3130a9368b03f7c32560152a2dfc79e24496f64be8b78f", "recipe_sha512_match": true, "verification": "retrieved-and-locally-hashed"},
+        {"path": "device/testing/firmware-google-flame/APKBUILD", "git_blob": "fc429db33b88bdafafb34c57b1769beaa6d0f894", "bytes": 2259, "sha256": "3db3dbce149e4514ab5f0638f5a2c8cef167e42cbd05f23dd4015fa6c9e8443a", "verification": "retrieved-and-locally-hashed"},
+        {"path": "device/testing/firmware-google-flame/30-gpu-firmware.files", "git_blob": "7c4642e8dd1912bfce3cccbfe6eb1951b53e9d45", "bytes": 167, "sha256": "2b47951ddeb12b7f93dbca0b17133171e9402f70d640dad7c9f8660416f50845", "sha512": "f2f7357d7602bde1db8f4ae7c57eaf7bca4296d674d3338e9c63e881da33263cd5f26fe327b87fc63658ba9629b554bf25f2387138515a4f1d7671b55250ea8a", "recipe_sha512_match": true, "verification": "retrieved-and-locally-hashed"}
+      ]
+    },
+    {
+      "id": "sm8150-packaged-kernel",
+      "repository": "https://gitlab.nura.eco/soc/qualcomm-sm8150/linux.git",
+      "status": "verified-source-pin",
+      "commit": "8e126dbc4044ef2cec3ebe5754ddb05faa554af6",
+      "tag": {"name": "v7.0.0-sm8150", "object": "6c8b3f916cff0aec9f43de82d11a2dd196bef9e4", "peeled_commit": "8e126dbc4044ef2cec3ebe5754ddb05faa554af6", "verification": "Git ref advertisement and filtered annotated-tag fetch; no signature authentication"},
+      "evidence": ["Pinned pmaports recipe selects v7.0.0-sm8150 for 7.0.0-r3", "Public git ls-remote tag and peeled target", "Filtered tag fetch and selected Makefile/flame DTS blob retrieval"],
+      "notes": ["Use pmaports config and three listed patches; bare kernel commit alone does not reproduce package.", "Do not substitute default repository HEAD."],
+      "files": [
+        {"path": "Makefile", "git_blob": "36d0a32fbe49be64f270e678d0024e8471c51858", "bytes": 74210, "sha256": "1d96ad64640b8c57af88de577b7be0c822efff6a3eb9bacb3fcb6ccf0ee0dc17", "verification": "retrieved-and-locally-hashed"},
+        {"path": "arch/arm64/boot/dts/qcom/sm8150-google-flame.dts", "git_blob": "2318a43af2e51dc41cc95f7e30104e199b7574a6", "bytes": 34849, "sha256": "12d8c7aa02815ec42a0a9e87868d964d6fb507c00c96060332dfc079d046b6ad", "verification": "retrieved-and-locally-hashed"}
+      ],
+      "archives": [{"url": "https://gitlab.postmarketos.org/soc/qualcomm-sm8150/linux/-/archive/v7.0.0-sm8150/linux-v7.0.0-sm8150.tar.gz", "declared_sha512": "c1bdb11a9ad8be826ec5781e239c60ad92d6bb3a2d6b0adff8ef1f1e334bc6889ab91683257691ba3155f976011cd37969be379d509c9f928f4f85753e95635e", "verification": "declared-not-downloaded"}]
+    },
+    {
+      "id": "sm8150-current-default-observation",
+      "repository": "https://gitlab.nura.eco/soc/qualcomm-sm8150/linux.git",
+      "status": "verified-ref-observation",
+      "commit": "6963e3800a8e8059c5f01b01dd8e2a5e6a28209a",
+      "observed_ref": "refs/heads/sm8150/6.17",
+      "evidence": ["Public git ls-remote --symref HEAD and refs/heads/* on research_date"],
+      "notes": ["Not selected for packaged-kernel build; default HEAD differs from package tag."]
+    },
+    {
+      "id": "sm8150-legacy-gitlab-com-observation",
+      "repository": "https://gitlab.com/sm8150-mainline/linux.git",
+      "status": "verified-ref-observation",
+      "commit": "defb39db31e6e2de8d7319c77ad697f9581070bd",
+      "observed_ref": "refs/heads/sm8150/6.14",
+      "evidence": ["https://gitlab.com/api/v4/projects/sm8150-mainline%2Flinux/repository/branches/sm8150%2F6.14", "Project API describes moved repository destination"],
+      "notes": ["Historical/reference only, not current 7.0.0-r3 package source."]
+    },
+    {
+      "id": "flame-firmware-source-observation",
+      "repository": "https://gitlab.nura.eco/andrewgigena/firmware-google-flame.git",
+      "status": "verified-ref-observation",
+      "commit": "f25f967d19a2f5cee5906bfce313ce734007a6be",
+      "observed_ref": "refs/heads/master",
+      "evidence": ["Pinned firmware 3-r0 APKBUILD declares exact commit", "Public git ls-remote returned same commit for HEAD/master"],
+      "notes": ["Firmware blobs, license text and archive not retrieved; proprietary package; no redistribution approval."],
+      "archives": [{"url": "https://gitlab.postmarketos.org/andrewgigena/firmware-google-flame/-/archive/f25f967d19a2f5cee5906bfce313ce734007a6be.tar.gz", "declared_sha512": "84ec5875eb5f7ce7daf3a300b9b0d76f61e7bcf160a35b7bdc401d8222439804cf3a849b57618602a9dca37e10b3c83b0a5f6614ba77da883dffcd6db42316be", "verification": "declared-not-downloaded"}]
+    },
+    {
+      "id": "flame-uboot-baseline",
+      "repository": "https://gitlab.com/andrewgigena/u-boot.git",
+      "status": "verified-source-pin",
+      "commit": "0c42ac323aea8368b0624e405ded403351022df2",
+      "observed_ref": "refs/heads/andrew/google-flame",
+      "evidence": ["https://gitlab.com/api/v4/projects/71978714/repository/branches/andrew%2Fgoogle-flame", "GitLab public repository files API with exact commit ref; decoded content hashes matched API content_sha256"],
+      "notes": ["Unmodified write-capable baseline, not storage-inert or hardware-approved."],
+      "files": [
+        {"path": "board/qualcomm/sm8150-google-flame.config", "git_blob": "d18755eeaba5f5f89dfb552f07d1316aef7e8f38", "bytes": 1372, "sha256": "3af85fbdd35714d12ef4da48cba316bd822ef302afc69589d8b1cdf4c262c9cc", "verification": "retrieved-and-locally-hashed"},
+        {"path": "board/qualcomm/qcom-phone.env", "git_blob": "94a03f313b08a3a3c4e6f4420b8e964f9e3b5e3e", "bytes": 1777, "sha256": "e8ceb1969aabf7305c1d5c6c402591d7f7c54e47bda4a4a0a660d369b6d30eab", "verification": "retrieved-and-locally-hashed"},
+        {"path": "dts/upstream/src/arm64/qcom/sm8150-google-flame.dts", "git_blob": "2869435510d7bb89bf996405e5ca2d02a9fd9319", "bytes": 34704, "sha256": "8420b6e7ab2a9cab6e6f5e3cba69777fe58c68a7e4097171e853164d648fdb2e", "verification": "retrieved-and-locally-hashed"},
+        {"path": "configs/qcom_defconfig", "git_blob": "537806450dc4a61d3c617cdd2b0cfb8eab1c343c", "bytes": 3500, "sha256": "9c394e3a4bf029a1427cf10230c1b0d854ac09209d1fa19b3bf07fb9b9ac31ca", "verification": "retrieved-and-locally-hashed"},
+        {"path": "board/qualcomm/qcom-phone.config", "git_blob": "913c91757c1d77b79b5997597917f9ac002049fb", "bytes": 935, "sha256": "7bde409f2eaa11787ab38be24b665c3c1404403e7bd1a598b930ead32ce7be2a", "verification": "retrieved-and-locally-hashed"}
+      ]
+    },
+    {
+      "id": "aosp-mkbootimg-baseline",
+      "repository": "https://android.googlesource.com/platform/system/tools/mkbootimg",
+      "status": "verified-source-pin",
+      "commit": "d2bb0af5ba6d3198a3e99529c97eda1be0b5a093",
+      "observed_ref": "refs/heads/main",
+      "evidence": ["https://android.googlesource.com/platform/system/tools/mkbootimg/+/refs/heads/main?format=JSON", "Pinned Gitiles TEXT files decoded and locally hashed; mkbootimg/unpacker/build-metadata blob IDs agree with root tree listing"],
+      "notes": ["Source baseline only, not a complete or tested flame tooling bundle.", "mkbootimg imports gki.generate_gki_certificate; retain helper; external avbtool dependency remains unpinned.", "Main tip commit metadata is 2025-03-02; research date is not commit date."],
+      "files": [
+        {"path": "mkbootimg.py", "git_blob": "ec2958179691a434df917cd1b6f196edaa80e31d", "bytes": 26667, "sha256": "37d84b3d162e0bc62e36c1f4e1c63c85ea0caa9f29be023eb2f8efe006ad948c", "verification": "retrieved-and-locally-hashed"},
+        {"path": "unpack_bootimg.py", "git_blob": "a3f1a508796b5af54216397b05637f1f5e692a3d", "bytes": 23223, "sha256": "a9d260978a63bd06a24b6347e7dee8a28ff96639793caea15dff6aa491316308", "verification": "retrieved-and-locally-hashed"},
+        {"path": "gki/generate_gki_certificate.py", "git_blob": "739c61b04a9dbd95cafa5196533e3a472c31f2d9", "bytes": 2991, "sha256": "1bb1feec68a13da18d581aa2c631798f86f6bc10b55d587b2dd31446a0f8a203", "verification": "retrieved-and-locally-hashed"},
+        {"path": "Android.bp", "git_blob": "89ed4b38a606dc8d58f995726acb9442d6a8ee65", "bytes": 1803, "sha256": "72e88b721bf8887312b6d62e20ae11db36586273d921d00623e4496904cbbcdb", "verification": "retrieved-and-locally-hashed"},
+        {"path": "include/bootimg/bootimg.h", "git_blob": "67ae349583e66424e5af0a3b7a386b42b6c958e0", "bytes": 17317, "sha256": "9adba595989e15b3343969cdc508df666e0c05d3b8a38aa362bd9945302c814e", "verification": "retrieved-and-locally-hashed"}
+      ]
+    }
+  ],
+  "unresolved": [
+    {"id": "binary-build-source-mapping", "reason": "Package index exposes -dirty rather than immutable pmaports build commit."},
+    {"id": "kernel-firmware-archive-digests", "reason": "Declared recipe SHA-512 values inspected; no corresponding large archives downloaded or hashed."},
+    {"id": "complete-initramfs-storage-audit", "reason": "Devicepkg, dynamic mappings, firmware loader, boot-control and modem service behavior not audited."},
+    {"id": "storage-inert-boot-configs", "reason": "Pinned U-Boot and kernel baseline configs include storage/write-capable facilities; no safe replacement built or validated."},
+    {"id": "flame-boot-header-compatibility", "reason": "No stock boot image comparison; header version, offsets, DTB placement and RAM-only acceptance remain unverified."},
+    {"id": "complete-toolchain-and-avb-pin", "reason": "Compiler/build environment/external avbtool are not pinned; source manifest is not a full lockfile."},
+    {"id": "firmware-license-and-authentication", "reason": "Recipe says proprietary; firmware contents/license/signatures not retrieved or independently authenticated."},
+    {"id": "hardware-validation", "reason": "No device interaction or boot/peripheral test was authorized or performed."}
+  ]
+}

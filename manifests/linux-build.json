@@ -1,0 +1,83 @@
+{
+  "schema_version": 1,
+  "date": "2026-12-15",
+  "scope": "Host-only minimal LLVM ARM64 compiler/source validation; not package reproduction",
+  "hardware_approved": false,
+  "must_not_boot_or_flash": true,
+  "source": {
+    "repository": "https://gitlab.nura.eco/soc/qualcomm-sm8150/linux.git",
+    "commit": "8e126dbc4044ef2cec3ebe5754ddb05faa554af6",
+    "directory": "sources/linux-sm8150",
+    "full_checkout": true,
+    "shallow": true,
+    "reachable_commit_count": 1,
+    "tracked_changes": false,
+    "makefile_version": "7.0.0",
+    "build_release": "7.0.0+",
+    "pmaports_patches_applied": []
+  },
+  "compiler": {"path": "/usr/bin/clang", "version": "23.1.5", "target": "aarch64", "llvm": 1, "integrated_assembler": true},
+  "linker": {"path": "/usr/bin/ld.lld", "version": "23.1.5"},
+  "host_compiler": {"version": "GCC 16.2.1 20260810"},
+  "make_version": "4.4.1",
+  "bc": {
+    "version": "GNU bc 1.08.2",
+    "url": "https://ftp.gnu.org/gnu/bc/bc-1.08.2.tar.gz",
+    "archive_sha256": "ae470fec429775653e042015edc928d07c8c3b2fc59765172a330d3d87785f86",
+    "executable": "build/linux-sm8150/host-tools/local/bin/bc",
+    "executable_sha256": "22b3ed8bf3d1f349989dc47e91f595f52a65b9b651ee8d6b776bb92079d639f8",
+    "signature_verified": false,
+    "system_install": false
+  },
+  "configs": {
+    "original": {
+      "pmaports_commit": "e7cd2512e0039f544cfc2f2cec44ae22b2095fff",
+      "source_path": "device/testing/linux-postmarketos-qcom-sm8150/config-postmarketos-qcom-sm8150.aarch64",
+      "local_path": "build/linux-sm8150/config-postmarketos-qcom-sm8150.aarch64",
+      "sha256": "01a3f5d964b6e58547c8ba4a2b823051e474565014c74ef242da339d4864dd2d",
+      "write_capable": true
+    },
+    "baseline_normalized": {
+      "path": "build/linux-sm8150/baseline/.config",
+      "sha256": "3f24a9db506db89844d2546786495e66a25896157eb652ad35b08d573c86f511",
+      "olddefconfig_exit_code": 0,
+      "warning": "symbol value m invalid for TOUCHSCREEN_NT36672_SPI",
+      "image_built": false
+    },
+    "chosen": {
+      "recipe": "ARCH=arm64 LLVM=1 tinyconfig; scripts/config --enable ARCH_QCOM; olddefconfig",
+      "path": "build/linux-sm8150/minimal/.config",
+      "sha256": "5bb43e5fde1cd7967880de8e430190809ebfb21451a1ba967a99ff95eabd6d9e",
+      "purpose": "minimal source/compiler validation, not functional flame configuration or storage-inert certification"
+    }
+  },
+  "build": {
+    "command": "bash scripts/build-linux.sh minimal",
+    "make_targets": ["Image", "qcom/sm8150-google-flame.dtb"],
+    "jobs": 4,
+    "target_timeout_seconds": 900,
+    "observed_duration_approx_seconds": 43,
+    "exit_code": 0,
+    "log": "build/linux-sm8150/minimal-build.log",
+    "environment": {"KBUILD_BUILD_USER": "okemos", "KBUILD_BUILD_HOST": "host-validation", "KBUILD_BUILD_TIMESTAMP": "Tue Dec 15 00:00:00 UTC 2026", "KBUILD_BUILD_VERSION": "1", "LDFLAGS": "unset"},
+    "warning": "host dtc lexer: dts_version set but unused",
+    "elf_verified": "ELF64 little-endian EXEC AArch64"
+  },
+  "artifacts": [
+    {"path": "build/linux-sm8150/minimal/arch/arm64/boot/Image", "bytes": 2291720, "sha256": "dbf023a33b27f49ad013017783265f905c7180893586f55fedc713f971254678"},
+    {"path": "build/linux-sm8150/minimal/arch/arm64/boot/dts/qcom/sm8150-google-flame.dtb", "bytes": 109042, "sha256": "afa58f38778bb80a0611e45c8714bf2710038cebf18ee79a7ccd26da172d0573"},
+    {"path": "build/linux-sm8150/minimal/vmlinux", "sha256": "4792bf3b6c865a109d0005dc72de3e87f2981211f6f53202e6d8398cca01bc3b"}
+  ],
+  "resources": {
+    "download_ceiling_bytes": 8589934592,
+    "disk_ceiling_bytes": 21474836480,
+    "source_logical_bytes_observed": 2027474281,
+    "build_logical_bytes_observed": 67415278,
+    "bc_extra_logical_bytes_observed": 3893541,
+    "successful_git_pack_bytes": 283171903,
+    "interrupted_git_pack_bytes_retained": 161232414,
+    "exact_wire_download_bytes_measured": false,
+    "notes": "Two normal shallow fetch attempts; first timeout 300s, second success within 900s. Temporary pack preserved. No background work remains. Directory measurements are logical bytes, not disk quota enforcement."
+  },
+  "remaining_blockers": ["Functional flame configuration and full driver build untested", "Three package patches and package build environment not reproduced", "Storage-inert kernel/initramfs audit absent", "Boot header and recovery/hardware authorization unresolved", "No source signature or hermetic toolchain verification"]
+}

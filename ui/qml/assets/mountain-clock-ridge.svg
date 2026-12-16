@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="2280" viewBox="0 0 360 760">
+  <!-- A narrow foreground ridge intersects only the foot of the hour numerals. -->
+  <defs>
+    <linearGradient id="ridge" x2="0" y2="1"><stop stop-color="#315670"/><stop offset="1" stop-color="#7c9dae" stop-opacity="0"/></linearGradient>
+  </defs>
+  <path fill="url(#ridge)" d="M0 350 25 339 52 345 81 327 102 335 125 326 144 337 160 320 176 332 193 326 218 344 240 336 265 348 286 330 309 339 330 328 360 340V438H0z"/>
+  <path fill="#a7beca" opacity=".22" d="m125 326 19 11 16-17-9 24-12-4zM286 330l23 9 21-11-20 19z"/>
+</svg>

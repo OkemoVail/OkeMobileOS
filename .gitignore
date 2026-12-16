@@ -1,0 +1,14 @@
+# Large/generated or machine-local content
+/artifacts/
+/build/
+/sources/
+/vm/*
+!/vm/*.py
+!/vm/*.json
+/.playwright-cli/
+/ui/build/
+__pycache__/
+*.pyc
+*.o
+*.img
+*.iso

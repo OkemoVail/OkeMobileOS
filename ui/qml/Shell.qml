@@ -1,0 +1,2372 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Shapes
+import QtQuick.Layouts
+import QtQuick.Effects
+
+Rectangle {
+    id: root
+    objectName: "shell"
+    width: 360
+    height: 760
+    color: "#0b0d12" // dark base: no white flash while blur layers spin up
+    property string page: "lock"
+    property string previousPage: "home"
+    property string fromPage: "lock"
+    property var entryOrigin: null
+    property bool reducedMotion: false
+    property bool largeText: false
+    property bool wifiDemo: false
+    property bool bluetoothDemo: false
+    property bool quietDemo: false
+    property bool soundDemo: true
+    property bool dataDemo: true
+    property bool rotationDemo: false
+    property bool eyeDemo: false
+    property bool saverDemo: false
+    property bool playingDemo: false
+    property real volumeDemo: 0.5
+    property bool airplaneDemo: false
+    property bool flashDemo: false
+    property real mediaTime: 42
+    readonly property real mediaLength: 214
+    // Cover sheet: the lock screen pulled down over a page (not a real lock);
+    // swiping it back up returns to that page.
+    property string coverReturn: ""
+    property bool notesExpanded: false
+    property int noteSerial: 3
+    property var notifications: [
+        { key: 1, app: "clock", title: "Clock", body: "Timer finished · demo", time: "now" },
+        { key: 2, app: "notes", title: "Notes", body: "A place for your next idea.", time: "5m ago" },
+        { key: 3, app: "about", title: "okemOS", body: "Swipe down from the top for notifications.", time: "1h ago" }]
+    function dismissNotification(key) { notifications = notifications.filter(n => n.key !== key); if (notifications.length < 2) notesExpanded = false }
+    function openNotification(n) {
+        dismissNotification(n.key)
+        lockMotion.kick = { offset: -1600 }
+        coverReturn = ""; lockDrag = 0
+        navigate(n.app)
+    }
+    property color accent: "#86dfed"
+    // Home wallpaper: the user's own image file (set by main.cpp from
+    // --wallpaper or ~/.config/okemos/shell.conf), else the bundled CC image.
+    property url wallpaperSource
+    property real wallpaperFocus: 0.5
+    property bool wallpaperBroken: false
+    readonly property bool customWallpaper: wallpaperSource.toString() !== "" && !wallpaperBroken
+    // The Terminal app starts a real shell (qmltermwidget) when opened.
+    property bool allowTerminal: true
+    // App icons: one uniform rounded tile per app, a top-to-bottom colour
+    // gradient with a white Adwaita symbolic glyph (see AppIcon below).
+    readonly property real appIconSize: 52
+    readonly property var appIcons: ({
+        settings: { glyph: "settings", top: "#a7adb8", bottom: "#626875" },
+        notes: { glyph: "notes", top: "#ffd75e", bottom: "#ff9f0a" },
+        terminal: { glyph: "terminal", top: "#3a3d46", bottom: "#0c0d10" },
+        clock: { glyph: "clock", top: "#64b5ff", bottom: "#0a64e8" },
+        about: { glyph: "info", top: "#c38bff", bottom: "#7b3fe4" } })
+    // Tile whose app card is currently out (launched from it or returning to
+    // it). That icon hides while the card covers it, as on iOS.
+    property Item launchTile: null
+    // Release speed (px/s) of the last committed home/back gesture; scales how
+    // hard the landing icon is pushed along the card's direction of travel.
+    property real lastFlickSpeed: 0
+    // After a home/back release, while the card flies back into its dock icon:
+    // the dock holds still so the card lands on a fixed target.
+    readonly property bool dockReturning: gesture === "" && page === "home"
+        && [settingsTile, notesTile, terminalTile, clockTile, aboutTile].some(t => t.launchedHere && t.appMotion.closeProgress > 0.004)
+    property string lockWallpaper: "mist"
+    property color lockClockColor: "#ffffff"
+    readonly property color lockMinuteColor: lockClockColor
+    readonly property color backgroundColor: "#f2f4f7"
+    // Glass panels: translucent over the blurred backdrop.
+    readonly property color panelColor: "#c8ffffff"
+    readonly property color foreground: "#202e3c"
+    readonly property color muted: "#526171"
+    readonly property color blue: "#2563df"
+    readonly property color nightInk: "#f2f0ff"
+    // Status/navigation ink cross-fades between the night home and light pages.
+    ColorMotion { id: chromeInkMotion; destination: ["home", "terminal", "quick"].indexOf(root.page) >= 0 ? root.nightInk : root.foreground }
+    readonly property alias chromeInk: chromeInkMotion.value
+    property real brightnessDemo: 0.65
+    readonly property string typeface: "Noto Sans"
+    FontLoader { id: lockFont; objectName: "lockFontLoader"; source: "assets/fonts/BarlowCondensed-ExtraLight.ttf" }
+    property date now: new Date()
+    readonly property string timeText: Qt.formatTime(now, "HH:mm")
+    readonly property string hourText: Qt.formatTime(now, "HH")
+    readonly property string minuteText: Qt.formatTime(now, "mm")
+    readonly property string dateText: Qt.formatDate(now, "dddd, d MMMM")
+    readonly property int bodySize: largeText ? 18 : 15
+    property string note: "A place for your next idea.\n\nNotes stay in memory for this session only."
+    readonly property bool locked: page === "lock"
+    signal pageOpened(string name)
+
+    function navigate(name) {
+        if (name === page) return
+        // Closing an app to home always shrinks it into its home-screen icon,
+        // even if it was opened another way, and home zooms around that icon.
+        if (name === "home" && appPages.indexOf(page) >= 0) prepareReturn(page)
+        fromPage = page
+        page = name
+    }
+    // Point (shell coordinates) that home zooms around: the launching icon for
+    // apps, the screen centre for unlock.
+    property point homeOrigin: Qt.point(width / 2, height / 2)
+    function tileFor(name) { return { settings: settingsTile, about: aboutTile, notes: notesTile, clock: clockTile, terminal: terminalTile }[name] }
+    // Rest position of an app's home grid icon, independent of home's current zoom.
+    function iconPoint(name) {
+        const t = tileFor(name)
+        const p = t.mapToItem(homePage, t.iconCenter.x, t.iconCenter.y)  // homePage is full screen
+        return Qt.point(homePage.x + p.x, homePage.y + p.y)
+    }
+    // A full-screen app opened another way is re-aimed at its dock icon; one still mid-launch keeps reversing into where it came from.
+    function prepareReturn(name) {
+        const m = motionFor(name)
+        if (!m.fromIcon || m.morph > 0.98) {
+            m.launchPoint = iconPoint(name)
+            m.fromIcon = true
+            launchTile = tileFor(name)
+        }
+        homeOrigin = m.launchPoint
+    }
+    // origin: optional point in shell coordinates that the new page zooms from.
+    function openPage(name, origin) {
+        if (locked && name !== "home") return
+        if (["lock", "home", "quick", "settings", "about", "notes", "clock", "terminal"].indexOf(name) < 0 || name === page) return
+        if (name === "quick") previousPage = page
+        if (locked) homeOrigin = Qt.point(width / 2, height / 2)
+        if (origin) homeOrigin = origin
+        entryOrigin = origin || null
+        navigate(name)
+        entryOrigin = null
+        pageOpened(name)
+    }
+    // Circle to search: long-press the home bar, the screen freezes, circle or
+    // scribble over anything, and an on-device search sheet springs up with
+    // the selection. (No network: it searches apps and notes on this device.)
+    property string searchMode: ""            // "", "draw", "result"
+    property var searchStroke: []
+    property rect searchRect: Qt.rect(0, 0, 0, 0)
+    readonly property real searchGlow: searchIn.value
+    function startCircleSearch() {
+        if (locked || searchMode !== "") return
+        endGesture()
+        searchStroke = []
+        searchQuery.text = ""
+        searchMode = "draw"
+        searchIn.go(1, null, 0.42, 0.82)
+        root.grabToImage(r => { if (searchMode !== "") searchShot.source = r.url }, Qt.size(width, height))
+    }
+    function finishStroke() {
+        const pts = searchStroke
+        let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9
+        for (const p of pts) { x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y) }
+        if (pts.length < 3 || Math.max(x1 - x0, y1 - y0) < 24) { endCircleSearch(); return }
+        const pad = 10
+        x0 = Math.max(0, x0 - pad); y0 = Math.max(0, y0 - pad)
+        x1 = Math.min(width, x1 + pad); y1 = Math.min(height, y1 + pad)
+        searchRect = Qt.rect(x0, y0, Math.max(60, x1 - x0), Math.max(60, y1 - y0))
+        searchMode = "result"
+        selectPop.jump(0); selectPop.go(1, 2.5, 0.4, 0.62)
+        sheetSpring.go(1, null, 0.46, 0.8)
+    }
+    function endCircleSearch() {
+        if (searchMode === "") return
+        searchMode = "closing"
+        searchIn.go(0, null, 0.3, 1); sheetSpring.go(0, null, 0.3, 1); selectPop.go(0, null, 0.24, 1)
+        if (!searchIn.running) { searchMode = ""; searchShot.source = "" }
+        root.forceActiveFocus()
+    }
+    function searchResults(q) {
+        q = q.trim().toLowerCase()
+        const out = []
+        for (const name of appPages)
+            if (q === "" || name.indexOf(q) >= 0) out.push({ app: name, title: name.charAt(0).toUpperCase() + name.slice(1), detail: "App" })
+        if (q !== "" && note.toLowerCase().indexOf(q) >= 0) {
+            const i = note.toLowerCase().indexOf(q)
+            out.push({ app: "notes", title: "In Notes", detail: "…" + note.substr(Math.max(0, i - 16), 48).replace(/\n/g, " ") + "…" })
+        }
+        return out
+    }
+    // Control center cascade (HyperOS-like): one spring drives the panel; each
+    // row reads it with a small lag, so rows drop in top to bottom and land
+    // with a shared overshoot. During pull/dismiss the finger drives it.
+    Spring { id: ccSpring; precision: 0.001 }
+    readonly property real ccReveal: ccSpring.value
+    function ccRow(r) { const d = r * 0.07; return (ccReveal - d) / (1 - d) }
+    function ccSettle() {
+        if (gesture === "pull" || gesture === "dismiss") return
+        if (page === "quick") ccSpring.go(1, null, 0.5, 0.72)
+        else ccSpring.go(0, null, 0.28, 1)
+    }
+    onGestureRevealChanged: {
+        if (gesture === "pull") ccSpring.jump(gestureReveal)
+        else if (gesture === "dismiss") ccSpring.jump(1 - gestureReveal)
+    }
+    onGestureChanged: ccSettle()
+    function goHome() { if (!locked) { endGesture(); navigate("home") } }
+    function goBack() {
+        if (locked) return
+        endGesture()
+        navigate(page === "quick" ? previousPage : "home")
+    }
+    function demoLock() { endGesture(); lockDrag = 0; coverReturn = ""; navigate("lock") }
+
+    // Motion vocabulary: physics springs, not fixed curves. Each is described like
+    // a SwiftUI/iOS spring: response (seconds for one undamped oscillation) and
+    // damping fraction (1 = no overshoot, lower = bouncier). Springs keep their
+    // velocity when retargeted, and gestures hand them the finger's release speed.
+    // Spring presets. Same model as iOS: response (s) and damping fraction;
+    // fromBounce(duration, bounce) is the WWDC23 parametrisation.
+    function fromBounce(duration, bounce) { return { response: duration, damping: 1 - Math.max(0, Math.min(0.9, bounce)) } }
+    readonly property var springSmooth: ({ response: 0.5, damping: 0.88 })
+    readonly property var springSnappy: ({ response: 0.36, damping: 0.92 })
+    readonly property var springBouncy: ({ response: 0.52, damping: 0.76 })
+    readonly property var springLaunch: ({ response: 0.48, damping: 0.8 })
+    readonly property var springClose: ({ response: 0.42, damping: 0.8 })
+    readonly property real coveredZoom: 0.94
+    readonly property real unlockZoom: 1.15
+    // Home zooms *toward* the viewer as an app opens from it, and back out on close.
+    readonly property real diveZoom: 1.12
+    signal staggerRequested(string name, real from)
+    signal arrivalPrepare(string name)
+
+    // Returns spring targets for one page controller given the current navigation.
+    // morph (apps only): 0 = the card is its 56 px home icon, 1 = full screen.
+    // fade: response of the opacity spring (always critically damped).
+    function motionSpec(motion) {
+        const name = motion.name
+        function spec(base, extra) {
+            return Object.assign({ offset: 0, zoom: 1, shiftX: 0, morph: 1, fromOffset: 0, fromZoom: 1, fromMorph: 1, fade: 0.32 }, base, extra)
+        }
+        if (motion.covered) return spec(springSnappy, { zoom: coveredZoom })
+        if (name === "quick")
+            return motion.shown ? spec(springBouncy, { fade: 0.22 })
+                                : spec(springSnappy, { offset: gestureCommit ? motion.offset - 60 : -32, fade: 0.26 })
+        if (name === "lock")
+            return motion.shown ? spec(springSmooth, { fromOffset: -64 })
+                                : spec({ response: 0.42, damping: 1 }, { offset: -height, fade: 0.5 })
+        if (name === "home") {
+            if (motion.shown) {
+                if (fromPage === "lock") return spec({ response: 0.6, damping: 0.84 }, { fromZoom: unlockZoom, stagger: true, fade: 0.4 })
+                return spec(springSmooth, { fromZoom: fromPage === "quick" ? coveredZoom : diveZoom,
+                                            stagger: gestureCommit === "home", fade: 0.36 })
+            }
+            return spec(springSmooth, { zoom: page === "lock" ? 1.04 : diveZoom, fade: page === "lock" ? 0.3 : 0.42 })
+        }
+        // Apps
+        if (motion.shown)
+            return entryOrigin ? spec(springLaunch, { fromMorph: 0, origin: entryOrigin, fade: 0.2 })
+                               : spec(springSmooth, { fromZoom: 0.9 })
+        // To home: the card flies back into its icon (zoom/offset from a gesture
+        // relax in parallel, so the card lands exactly on the icon).
+        if (page === "home" && motion.fromIcon) return spec(springClose, { morph: 0 })
+        return spec(springSnappy, { zoom: appPages.indexOf(page) >= 0 ? coveredZoom : 0.9, fade: 0.26 })
+    }
+
+    // Gesture navigation. One gesture at a time drives two pages directly:
+    //   home    – swipe up from the bottom edge in an app: it shrinks into a card
+    //   back    – swipe inward from the left or right edge in an app: it
+    //             follows the finger as a shrinking card, then flies into its icon
+    //   pull    – swipe down from the top edge: the control center follows
+    //   dismiss – swipe up on the control center: it lifts away
+    // gestureDistance is in shell pixels along the gesture direction. Release
+    // either commits (motion continues from the finger) or springs back.
+    property string gesture: ""
+    property real gestureDistance: 0
+    // Sideways finger travel (home gesture only): the card follows it 1:1.
+    property real gestureDx: 0
+    // Back gesture: +1 from the left edge (finger moves right), -1 from the right
+    // edge; the finger's height places the back indicator.
+    property int gestureSide: 1
+    property real gestureY: height / 2
+    readonly property real backCommitDistance: width * 0.35
+    property string gestureCommit: ""
+    readonly property var appPages: ["settings", "about", "notes", "clock", "terminal"]
+    readonly property string gestureTarget: gesture === "pull" ? "quick" : gesture === "notify" ? "lock" : gesture === "dismiss" ? previousPage
+                                          : gesture !== "" ? "home" : ""
+    readonly property real gestureSpan: gesture === "back" ? width : gesture === "home" ? 340 : gesture === "notify" ? height : 260
+    readonly property real gestureReveal: gesture === "" ? 0 : Math.max(0, Math.min(1, gestureDistance / gestureSpan))
+    // Home card: shrinks asymptotically with travel (never below 40%), and its
+    // bottom edge stays under the finger, which may also wander sideways.
+    readonly property real homeShrink: 0.6
+    readonly property real homeShrinkSpan: 320
+    function homeCardZoom(d) { return 1 - homeShrink * (1 - Math.exp(-Math.max(0, d) / homeShrinkSpan)) }
+    // Back card: follows the finger sideways 1:1 and shrinks a little (never
+    // below 85%), so it reads as a card that can fly into its icon.
+    readonly property real backShrink: 0.15
+    readonly property real backShrinkSpan: 180
+    function backCardZoom(d) { return 1 - backShrink * (1 - Math.exp(-Math.max(0, d) / backShrinkSpan)) }
+    readonly property real gestureSourceZoom: gesture === "home" ? homeCardZoom(gestureDistance)
+                                            : gesture === "back" ? backCardZoom(gestureDistance)
+                                            : gesture === "pull" ? 1 - (1 - coveredZoom) * gestureReveal : 1
+    readonly property real gestureSourceX: gesture === "back" ? gestureSide * gestureDistance : gesture === "home" ? gestureDx : 0
+    readonly property real gestureSourceY: gesture === "home" ? height / 2 * (1 - gestureSourceZoom) - gestureDistance
+                                         : gesture === "dismiss" ? -gestureDistance * 0.5 : 0
+    // The page under a pulling control center clears quickly so the two never muddle.
+    readonly property real gestureSourceFade: gesture === "pull" ? Math.max(0, 1 - gestureReveal * 2.2)
+                                            : gesture === "dismiss" ? 1 - gestureReveal : 1
+    readonly property real gestureTargetZoom: gesture === "home" || gesture === "back" ? diveZoom - (diveZoom - 1) * gestureReveal
+                                            : gesture === "dismiss" ? coveredZoom + (1 - coveredZoom) * gestureReveal : 1
+    readonly property real gestureTargetY: gesture === "pull" ? -40 * (1 - gestureReveal) : gesture === "notify" ? -height * (1 - gestureReveal) : 0
+    // Items on a page being revealed by a finger converge with it (not for back,
+    // which reveals home like a page underneath).
+    readonly property string trackingPage: locked && lockDrag < 0 ? "home" : gesture === "back" ? "" : gestureTarget
+    readonly property real trackingPeek: locked ? unlockPeek : gestureReveal
+    function motionFor(name) {
+        return { lock: lockMotion, home: homeMotion, quick: quickMotion, settings: settingsSurface.motion,
+                 about: aboutSurface.motion, notes: notesSurface.motion, clock: clockSurface.motion,
+                 terminal: terminalSurface.motion }[name] || null
+    }
+    function gestureAllowed(kind) {
+        if (locked || appearance.visible) return false
+        if (kind === "home" || kind === "back") return appPages.indexOf(page) >= 0
+        if (kind === "pull" || kind === "notify") return page !== "quick"
+        if (kind === "dismiss") return page === "quick"
+        return false
+    }
+    function beginGesture(kind) {
+        if (!gestureAllowed(kind)) return false
+        gestureSpring.stop()
+        // Home is about to be revealed: aim its zoom at this app's icon.
+        if (kind === "home" || kind === "back") homeOrigin = iconPoint(page)
+        if (kind === "home" || kind === "back") launchTile = tileFor(page)
+        if (gesture !== "" && gesture !== kind) endGesture()
+        gesture = kind
+        if (trackingPage !== "") arrivalPrepare(trackingPage)
+        return true
+    }
+    function endGesture() { gestureSpring.stop(); gesture = ""; gestureDistance = 0; gestureDx = 0; cancelFrom = 0 }
+    // Hands the finger-driven pose to the page controllers, then navigates; the
+    // controllers animate onward from exactly where the finger left things.
+    // velocity: finger speed along the gesture at release (px/s, + = forward),
+    // converted into each spring's units so the motion carries the flick.
+    // velocityX: sideways finger speed (home gesture), px/s.
+    function commitGesture(velocity, velocityX) {
+        const kind = gesture, target = gestureTarget
+        if (kind === "") return
+        const v = Math.max(0, Math.min(4000, velocity || 0))
+        const vx = Math.max(-3000, Math.min(3000, velocityX || 0))
+        const d = gestureDistance
+        const gestureSideAtRelease = gestureSide
+        lastFlickSpeed = Math.hypot(v, vx)
+        const src = motionFor(page), dst = motionFor(target)
+        const pose = {
+            srcZoom: src.shownZoom, srcX: src.shownX, srcY: gestureSourceY, srcVis: src.visibility,
+            dstZoom: dst.shownZoom, dstY: gestureTargetY, dstVis: dst.visibility
+        }
+        src.travelStop(); dst.travelStop()
+        endGesture()
+        src.zoom = pose.srcZoom; src.shiftX = pose.srcX; src.offset += pose.srcY; src.progress = pose.srcVis
+        dst.zoom = pose.dstZoom; dst.offset += pose.dstY; dst.progress = pose.dstVis
+        if (kind === "home") {
+            src.launchPoint = homeOrigin; src.fromIcon = true; launchTile = tileFor(src.name)
+            // The card keeps the finger's momentum: its exact velocity in every
+            // axis seeds the springs, so a flick throws it and it curves into
+            // the icon rather than starting a canned animation.
+            const zoomRate = -homeShrink / homeShrinkSpan * Math.exp(-d / homeShrinkSpan) * v
+            src.kick = { offset: -height / 2 * zoomRate - v, zoom: zoomRate, shiftX: vx, morph: -v / 2400 }
+            dst.kick = { zoom: -(diveZoom - 1) * v / 340 }
+        } else if (kind === "back") {
+            // Same icon close as home, from the sideways card pose: the flick's
+            // sideways speed and shrink rate seed the springs, so the card keeps
+            // moving with the finger, curves back and lands on its icon.
+            src.launchPoint = homeOrigin; src.fromIcon = true; launchTile = tileFor(src.name)
+            const zoomRate = -backShrink / backShrinkSpan * Math.exp(-d / backShrinkSpan) * v
+            src.kick = { shiftX: gestureSideAtRelease * v, zoom: zoomRate, morph: -v / 2400 }
+            dst.kick = { zoom: -(diveZoom - 1) * v / width }
+        } else if (kind === "notify") {
+            dst.kick = { offset: v }
+        } else if (kind === "pull") {
+            dst.kick = { offset: 40 * v / 260 }
+        } else if (kind === "dismiss") {
+            src.kick = { offset: -0.5 * v }
+        }
+        gestureCommit = kind
+        if (kind === "notify") { coverReturn = page; notesExpanded = false; navigate("lock") }
+        else if (kind === "dismiss") navigate(target)
+        else openPage(target)
+        gestureCommit = ""
+    }
+    // Sideways offset is carried back in proportion to the distance spring.
+    property real cancelFrom: 0
+    property real cancelDx: 0
+    function cancelGesture(velocity) {
+        if (gesture === "") return
+        if (reducedMotion || Math.abs(gestureDistance) < 0.5) { endGesture(); return }
+        cancelFrom = gestureDistance; cancelDx = gestureDx
+        gestureSpring.jump(gestureDistance)
+        gestureSpring.go(0, Math.max(-4000, Math.min(4000, velocity || 0)), 0.34, 0.74)
+    }
+    // Elastic return to rest after an uncommitted gesture.
+    Spring {
+        id: gestureSpring
+        precision: 0.2
+        onValueChanged: if (running) {
+            root.gestureDistance = value
+            if (root.cancelFrom > 0) root.gestureDx = root.cancelDx * Math.max(0, value) / root.cancelFrom
+        }
+        onRested: root.endGesture()
+    }
+    // Release speed (units/s) from the last ~100 ms of {t, d} samples. A finger
+    // that pauses before lifting does not fling.
+    function releaseVelocity(samples, key) {
+        const t = Date.now(), k = key || "d"
+        const recent = samples.filter(p => t - p.t <= 100)
+        if (recent.length < 2) return 0
+        const a = recent[0], b = recent[recent.length - 1]
+        return b.t > a.t ? (b[k] - a[k]) * 1000 / (b.t - a.t) : 0
+    }
+
+    // Interactive unlock: the lock sheet follows the pointer, home peeks beneath.
+    property real lockDrag: 0
+    readonly property real unlockPeek: locked && coverReturn === "" ? Math.min(1, -lockDrag / 320) : 0
+    readonly property real homeOpacity: Math.max(homeMotion.visibility, unlockPeek)
+    readonly property real homeZoom: unlockPeek > homeMotion.progress ? unlockZoom - (unlockZoom - 1) * unlockPeek : homeMotion.zoom
+    readonly property real homeDepth: homeMotion.shownZoom - 1
+    // Quadratic falloff: the lock stays a near-solid sheet for small drags (home is
+    // revealed beneath it rather than through it), then fades as it travels away.
+    readonly property real lockTravel: Math.min(1, Math.abs(Math.min(0, lockMotion.offset + lockDrag)) / (height * 0.7))
+    // The cover sheet slides as a solid sheet; only the unlock fades it.
+    readonly property real lockOpacity: lockMotion.visibility * (coverReturn !== "" || gesture === "notify" ? 1 : 1 - lockTravel * lockTravel)
+    // velocity: lock sheet speed at release (px/s, negative = upward).
+    function commitUnlock(velocity) {
+        if (coverReturn !== "") {
+            lockMotion.offset += lockDrag
+            lockMotion.kick = { offset: Math.max(-5000, Math.min(0, velocity || 0)) }
+            lockDrag = 0
+            const back = coverReturn
+            navigate(back)
+            return
+        }
+        const peek = unlockPeek
+        const v = Math.max(-5000, Math.min(0, velocity || 0))
+        homeMotion.travelStop()
+        homeMotion.progress = peek
+        homeMotion.zoom = unlockZoom - (unlockZoom - 1) * peek
+        homeMotion.kick = { zoom: (unlockZoom - 1) * v / 320 }
+        lockMotion.offset += lockDrag
+        lockMotion.kick = { offset: v }
+        lockDrag = 0
+        openPage("home")
+    }
+    function cancelUnlock(velocity) {
+        if (reducedMotion) { lockDrag = 0; return }
+        lockSpring.jump(lockDrag)
+        lockSpring.go(0, Math.max(-4000, Math.min(4000, velocity || 0)), 0.36, 0.7)
+    }
+    Spring {
+        id: lockSpring
+        precision: 0.2
+        onValueChanged: if (running) root.lockDrag = value
+        onRested: root.lockDrag = 0
+    }
+    Timer { interval: 1000; running: true; repeat: true; onTriggered: root.now = new Date() }
+    // A running terminal keeps Escape, Ctrl+L and Ctrl+K for the shell inside it.
+    readonly property bool terminalKeys: page === "terminal" && terminalLoader.status === Loader.Ready
+    Shortcut { sequence: "Escape"; enabled: !appearance.visible && !root.terminalKeys && root.searchMode === ""; onActivated: root.goBack() }
+    Shortcut { sequence: "Escape"; enabled: root.searchMode !== ""; onActivated: root.endCircleSearch() }
+    Shortcut { sequence: "Alt+Home"; enabled: !appearance.visible; onActivated: root.goHome() }
+    Shortcut { sequence: "Ctrl+L"; enabled: !root.terminalKeys; onActivated: root.demoLock() }
+    Shortcut { sequence: "Ctrl+K"; enabled: !appearance.visible && !root.terminalKeys; onActivated: root.openPage("quick") }
+
+    // Home wallpaper: the user's own image when configured (never bundled), else
+    // "Verträumtes anime girl" by Sandra Höfer, CC BY-SA 3.0 (see
+    // assets/wallpapers/README.md). Any aspect is cropped to the screen around a
+    // horizontal focus point, graded for legible white type, and zoomed by about
+    // fixed: it never moves, it only dims behind a launching app.
+    Item {
+        id: homeWallpaper
+        objectName: "homeWallpaper"
+        anchors.fill: parent
+        clip: true
+        opacity: Math.max(root.homeOpacity, quickMotion.visibility)
+        layer.enabled: root.quickBlur > 0.01
+        layer.effect: BackdropBlur {}
+        visible: opacity > 0
+        readonly property real depth: root.homeDepth
+        Image {
+            id: wallpaperImage
+            objectName: "wallpaperImage"
+            readonly property real aspect: implicitHeight > 0 ? implicitWidth / implicitHeight : 0.75
+            readonly property real focusX: root.customWallpaper ? root.wallpaperFocus : 0.48
+            height: parent.height
+            width: Math.max(parent.width, height * aspect)
+            x: Math.max(parent.width - width, Math.min(0, parent.width / 2 - width * focusX))
+            source: root.customWallpaper ? root.wallpaperSource : "assets/wallpapers/dreamy-manga-girl.jpg"
+            // Large photos decode at screen resolution, off the UI thread.
+            sourceSize.height: root.customWallpaper ? 2280 : 0
+            asynchronous: root.customWallpaper
+            onStatusChanged: if (status === Image.Error && root.customWallpaper) root.wallpaperBroken = true
+            fillMode: Image.PreserveAspectCrop
+            smooth: true; mipmap: true
+        }
+        // Night grade: pull the pale cloak down so white labels stay readable.
+        Rectangle { anchors.fill: parent; color: "#0a1240"; opacity: root.customWallpaper ? 0.12 : 0.42 }
+        // Depth dim: darkens in step with the dive zoom behind a launching app.
+        Rectangle {
+            objectName: "wallpaperDim"
+            anchors.fill: parent; color: "#000000"
+            opacity: 0.45 * Math.max(0, Math.min(1, homeWallpaper.depth / (root.diveZoom - 1)))
+        }
+        Rectangle {
+            anchors.fill: parent
+            gradient: Gradient {
+                GradientStop { position: 0.0; color: "#66050a24" }
+                GradientStop { position: 0.22; color: "#00050a24" }
+                GradientStop { position: 0.55; color: "#00050a24" }
+                GradientStop { position: 1.0; color: "#b3050a24" }
+            }
+        }
+    }
+    Rectangle {
+        objectName: "quickScrim"
+        z: 2
+        anchors.fill: parent
+        visible: quickMotion.visibility > 0
+        opacity: quickMotion.visibility
+        color: "#8c18191d"
+    }
+
+    // Damped harmonic oscillator, stepped every frame (semi-implicit Euler at
+    // 240 Hz substeps). Retargeting keeps the current velocity, so interrupted
+    // motion never stops dead or jumps: the iOS/UIKit spring model.
+    component Spring: Item {
+        id: spring
+        property real value: 0
+        property real target: 0
+        property real velocity: 0
+        property real response: 0.5
+        property real damping: 0.88
+        // Rest threshold in value units (use ~0.1 for pixels, 0.0005 for scales).
+        property real precision: 0.001
+        readonly property bool running: driver.running
+        signal rested()
+        visible: false
+        function go(to, initialVelocity, newResponse, newDamping) {
+            if (newResponse !== undefined) response = newResponse
+            if (newDamping !== undefined) damping = newDamping
+            if (initialVelocity !== undefined && initialVelocity !== null) velocity = initialVelocity
+            target = to
+            // Already there (or no motion wanted): settle now, and still report
+            // rest, so anything waiting for this spring is never left hanging.
+            if (root.reducedMotion || Math.abs(value - to) < precision && Math.abs(velocity) < precision * 10) { jump(to); rested(); return }
+            driver.running = true
+        }
+        function jump(to) { driver.running = false; velocity = 0; target = to; value = to }
+        function stop() { driver.running = false; velocity = 0 }
+        // Reduced motion completes anything in flight.
+        Connections {
+            target: root
+            function onReducedMotionChanged() { if (root.reducedMotion && driver.running) { spring.jump(spring.target); spring.rested() } }
+        }
+        FrameAnimation {
+            id: driver
+            running: false
+            onTriggered: {
+                // Closed-form damped harmonic oscillator (iOS-style
+                // response/dampingFraction): exact for any frame time, so the
+                // motion is identical at 60, 90 or 120 Hz and never drifts.
+                const dt = Math.min(Math.max(frameTime, 0), 0.05)
+                const w = 2 * Math.PI / Math.max(0.05, spring.response)
+                const z = Math.min(1, Math.max(0.05, spring.damping))
+                const t = spring.target
+                const A = spring.value - t, v0 = spring.velocity
+                let x, v
+                if (z > 0.999) {
+                    const B = v0 + w * A, e = Math.exp(-w * dt)
+                    x = t + e * (A + B * dt)
+                    v = e * (B - w * (A + B * dt))
+                } else {
+                    const a = z * w, wd = w * Math.sqrt(1 - z * z)
+                    const B = (v0 + a * A) / wd, e = Math.exp(-a * dt)
+                    const c = Math.cos(wd * dt), sn = Math.sin(wd * dt)
+                    x = t + e * (A * c + B * sn)
+                    v = e * ((B * wd - a * A) * c - (a * B + A * wd) * sn)
+                }
+                if (Math.abs(x - t) < spring.precision && Math.abs(v) < spring.precision * 10) {
+                    spring.velocity = 0
+                    spring.value = t
+                    running = false
+                    spring.rested()
+                } else {
+                    spring.velocity = v
+                    spring.value = x
+                }
+            }
+        }
+    }
+
+    // Page controllers spring render properties, never Layout-owned geometry.
+    // Every property moves at once (in parallel) on its own spring and retargets
+    // from its current value and velocity on interruption. Only a fully faded
+    // page is hidden. A page under the control center stays shown ("covered").
+    component PageMotion: Item {
+        id: motion
+        required property string name
+        required property Item host
+        readonly property bool selected: root.page === name
+        readonly property bool covered: name !== "quick" && name !== "lock" && (root.page === "quick" && root.previousPage === name
+                                                                             || root.page === "lock" && root.coverReturn === name)
+        readonly property bool shown: selected || covered
+        property alias progress: progressSpring.value
+        property alias offset: offsetSpring.value
+        property alias zoom: zoomSpring.value
+        property alias shiftX: shiftSpring.value
+        property alias morph: morphSpring.value
+        // Card centre travels on its own (slightly stiffer) spring, so position
+        // and size are decoupled and the card arcs like an iOS app launch.
+        property alias morphPos: morphPosSpring.value
+        readonly property real morphVelocity: morphSpring.velocity
+        readonly property real morphTarget: morphSpring.target
+        // How far a closing card still is from its icon: it has landed only
+        // once both its size *and* its position have arrived.
+        readonly property real closeProgress: morphSpring.target === 0 ? Math.max(morph, morphPos) : morph
+        property bool fromIcon: false
+        property point launchPoint: Qt.point(0, 0)
+        // Closing from a gesture pose: the card's on-screen rect at release is
+        // baked into the geometry (zoom/lift/shift reset to identity), so the
+        // card then travels in a straight line from where it was straight into
+        // its icon instead of first drifting with the leftover pose.
+        property bool closeBaked: false
+        property rect closeFrom: Qt.rect(0, 0, root.width, root.height)
+        property real closeRadius: 0
+        // One-shot initial velocities for the next move(), e.g. from a gesture.
+        property var kick: ({})
+        property real effectiveZoom: zoom
+        property real extraY: 0
+        property point zoomOrigin: Qt.point(root.width / 2, root.height / 2)
+        // A live gesture overrides the pose of the page it drags (source) and
+        // the page it reveals (target).
+        readonly property bool gestureSource: root.gesture !== "" && selected
+        readonly property bool gestureTarget: root.gesture !== "" && root.gestureTarget === name
+        // Closing into an icon: whatever pose the card still carries (the
+        // gesture's lift, sideways shift and shrink) is folded away over the
+        // last stretch of the morph, so the card always arrives *exactly* on
+        // its icon instead of reaching icon size beside it and jumping.
+        readonly property real poseBlend: {
+            if (!fromIcon || gestureSource || morphSpring.target !== 0) return 1
+            const t = Math.max(0, Math.min(1, closeProgress / 0.35))
+            return t * t * (3 - 2 * t)
+        }
+        readonly property real shownZoom: gestureSource ? root.gestureSourceZoom : gestureTarget ? root.gestureTargetZoom
+                                                         : 1 + (effectiveZoom - 1) * poseBlend
+        readonly property real shownX: gestureSource ? root.gestureSourceX : shiftX * poseBlend
+        readonly property real shownY: offset * poseBlend + extraY + (gestureSource ? root.gestureSourceY : gestureTarget ? root.gestureTargetY : 0)
+        readonly property real visibility: gestureSource ? progress * root.gestureSourceFade
+                                         : gestureTarget ? (root.gesture === "notify" ? 1 : Math.max(progress, root.gestureReveal)) : progress
+        readonly property bool morphing: morphSpring.running || morphPosSpring.running || (fromIcon && morph < 0.999)
+        readonly property bool active: shown || progress > 0 || gestureTarget || morphSpring.running || morphPosSpring.running
+        // App cards: geometry interpolates from the launch icon to full screen.
+        readonly property rect cardRect: {
+            const W = root.width, H = root.height, s = root.appIconSize
+            if (!fromIcon) return Qt.rect(0, 0, W, H)
+            // Width shrinks with the morph while the aspect ratio relaxes to
+            // square along the way (height = width × aspect), so the window
+            // becomes icon-shaped gradually instead of squashing at the end.
+            // Overshoot past the icon scales it uniformly, never squashes it.
+            const m = Math.max(0, morph)
+            const p = morphPos
+            const over = Math.min(0, morph) * 1.5
+            const f = closeBaked ? closeFrom : Qt.rect(0, 0, W, H)
+            const w = (s + (f.width - s) * m) * (1 + over)
+            const h = w * (1 + (f.height / f.width - 1) * m)
+            const fx = f.x + f.width / 2, fy = f.y + f.height / 2
+            const cx = launchPoint.x + (fx - launchPoint.x) * p, cy = launchPoint.y + (fy - launchPoint.y) * p
+            return Qt.rect(cx - w / 2, cy - h / 2, w, h)
+        }
+        // Where the card's centre actually is on screen (after zoom and shift).
+        readonly property point screenCentre: {
+            const r = cardRect, z = shownZoom, o = zoomOrigin
+            return Qt.point(o.x + (r.x + r.width / 2 - o.x) * z + shownX,
+                            o.y + (r.y + r.height / 2 - o.y) * z + shownY)
+        }
+        readonly property real cardRadius: {
+            const m = fromIcon ? morph : 1
+            // Icon corner (22.5% of the card) growing to the display corner.
+            const flight = Math.min(44, cardRect.width * 0.225) * Math.max(0, Math.min(1, (1 - m) / 0.12))
+            const shrink = 44 * (1 - shownZoom) / 0.38
+            const grip = gestureSource ? Math.min(38, root.gestureReveal * 160) : 0
+            const baked = closeBaked ? Math.min(closeRadius, cardRect.width * 0.225) : 0
+            return Math.min(44, Math.max(0, flight, shrink, grip, baked))
+        }
+        // An icon-launched card is opaque while it morphs (its icon face covers
+        // it at small sizes) and only fades in its last few pixels into the icon.
+        // Closing, it stays solid the whole way (at icon size it *looks* like
+        // the icon) and is swapped for the real icon only once it has
+        // physically arrived, in the same frame, so the icon really travels.
+        // Landed: nearly icon-sized and within a few px of the icon. The icon
+        // then takes over the card's exact residual offset, size and velocity
+        // (see AppTile), so there is no slow creep over the last pixels.
+        readonly property bool landed: morphSpring.target === 0 && fromIcon && morph <= 0.03
+                                       && Math.hypot(screenCentre.x - launchPoint.x, screenCentre.y - launchPoint.y) < 16
+        readonly property real cardOpacity: fromIcon && (selected || morphing)
+                                            ? (morphSpring.target === 0 ? (landed ? 0 : 1) : Math.min(1, morph * 40))
+                                            : Math.min(1, visibility * 1.6)
+        readonly property var transforms: [zoomTransform, slideTransform]
+        Scale {
+            id: zoomTransform
+            origin.x: motion.zoomOrigin.x - motion.host.x
+            origin.y: motion.zoomOrigin.y - motion.host.y
+            xScale: motion.shownZoom; yScale: motion.shownZoom
+        }
+        Translate { id: slideTransform; x: motion.shownX; y: motion.shownY }
+        Spring { id: progressSpring; damping: 1; precision: 0.002; onRested: motion.restCheck() }
+        Spring { id: offsetSpring; precision: 0.1; onRested: motion.restCheck() }
+        Spring { id: zoomSpring; value: 1; target: 1; precision: 0.0005; onRested: motion.restCheck() }
+        Spring { id: shiftSpring; precision: 0.1; onRested: motion.restCheck() }
+        Spring { id: morphSpring; value: 1; target: 1; precision: 0.0008; onRested: motion.restCheck() }
+        Spring { id: morphPosSpring; value: 1; target: 1; precision: 0.0008; onRested: motion.restCheck() }
+        readonly property var springs: [progressSpring, offsetSpring, zoomSpring, shiftSpring, morphSpring, morphPosSpring]
+        readonly property bool running: progressSpring.running || offsetSpring.running || zoomSpring.running
+                                        || shiftSpring.running || morphSpring.running || morphPosSpring.running
+        visible: false
+        Component.onCompleted: progressSpring.jump(selected ? 1 : 0)
+        // A page that left sideways returns to its rest position once hidden.
+        function restCheck() { if (!shown && !running && shiftX !== 0) shiftSpring.jump(0) }
+        function travelStop() { for (const sp of springs) sp.stop() }
+        function settle() {
+            progressSpring.jump(selected ? 1 : 0)
+            offsetSpring.jump(0)
+            shiftSpring.jump(0)
+            zoomSpring.jump(covered ? root.coveredZoom : 1)
+            morphSpring.jump(fromIcon && !shown ? 0 : 1)
+            morphPosSpring.jump(morph)
+            closeBaked = false
+            kick = {}
+        }
+        function unbake() {
+            const W = root.width, H = root.height, s = root.appIconSize, f = closeFrom, r = cardRect
+            const L = launchPoint, cx = r.x + r.width / 2, cy = r.y + r.height / 2
+            const fx = f.x + f.width / 2, fy = f.y + f.height / 2
+            const useY = Math.abs(H / 2 - L.y) > Math.abs(W / 2 - L.x)
+            const span = useY ? H / 2 - L.y : W / 2 - L.x
+            const oldSpan = useY ? fy - L.y : fx - L.x
+            const vm = morphSpring.velocity * (f.width - s) / (W - s)
+            const vp = Math.abs(span) > 1 ? morphPosSpring.velocity * oldSpan / span : 0
+            closeBaked = false
+            morphSpring.jump(Math.max(0, Math.min(1, (r.width - s) / (W - s))))
+            morphPosSpring.jump(Math.abs(span) > 1 ? Math.max(-0.2, Math.min(1.2, ((useY ? cy - L.y : cx - L.x)) / span)) : 1)
+            morphSpring.velocity = vm; morphPosSpring.velocity = vp
+        }
+        function move() {
+            if (root.reducedMotion) { settle(); return }
+            const spec = root.motionSpec(motion)
+            const k = kick
+            kick = {}
+            const closing = spec.morph === 0 && fromIcon
+            if (closing && (Math.abs(zoom - 1) > 0.002 || Math.abs(offset) > 0.5 || Math.abs(shiftX) > 0.5)) {
+                const r = cardRect, z = shownZoom, o = zoomOrigin
+                closeRadius = cardRadius * z
+                closeFrom = Qt.rect(o.x + (r.x - o.x) * z + shownX, o.y + (r.y - o.y) * z + shownY, r.width * z, r.height * z)
+                closeBaked = true
+                zoomSpring.jump(1); offsetSpring.jump(0); shiftSpring.jump(0)
+                morphSpring.jump(1); morphPosSpring.jump(1)
+                delete k.zoom; delete k.offset; delete k.shiftX
+            }
+            // Reopened mid-close: un-bake the release rect, re-expressing the
+            // card's current on-screen rect (and speed) against the full screen,
+            // so it grows from where it is to full size instead of to the old
+            // gesture pose.
+            if (!closing && closeBaked) unbake()
+            if (shown && progress === 0) {
+                shiftSpring.jump(0)
+                offsetSpring.jump(spec.fromOffset)
+                zoomSpring.jump(spec.fromZoom)
+                morphSpring.jump(spec.fromMorph)
+                morphPosSpring.jump(spec.fromMorph)
+                fromIcon = !!spec.origin
+                closeBaked = false
+                if (spec.origin) launchPoint = spec.origin
+            }
+            // Continue from a partial (dragged) reveal rather than restarting.
+            if (spec.stagger && selected) root.staggerRequested(name, progress)
+            progressSpring.go(selected ? 1 : 0, k.progress, spec.fade, 1)
+            offsetSpring.go(spec.offset, k.offset, spec.response, spec.damping)
+            zoomSpring.go(spec.zoom, k.zoom, spec.response, spec.damping)
+            shiftSpring.go(spec.shiftX, k.shiftX, spec.response, spec.damping)
+            if (closing) {
+                // Closing: the window shrinks *first* (size leads) and then
+                // settles into its slot, so it is already small by the time it
+                // reaches the icon instead of arriving big and snapping down.
+                morphSpring.go(0, k.morph, spec.response * 0.7, spec.damping)
+                morphPosSpring.go(0, k.morph, spec.response * 0.8, Math.min(1, spec.damping + 0.12))
+            } else {
+                morphSpring.go(spec.morph, k.morph, spec.response, spec.damping)
+                // Opening: position a touch faster and better damped than size.
+                morphPosSpring.go(spec.morph, k.morph, spec.response * 0.86, Math.min(1, spec.damping + 0.08))
+            }
+        }
+        onShownChanged: move()
+        onCoveredChanged: move()
+        Connections {
+            target: root
+            function onReducedMotionChanged() { if (root.reducedMotion) motion.settle() }
+        }
+    }
+    // Simultaneous arrival: every item in a group starts at once, displaced
+    // outward from the screen centre in proportion to its distance (items near
+    // the edges travel further) and slightly enlarged, then all converge on one
+    // shared bouncy spring, so they land together with a small overshoot.
+    component Arrival: Item {
+        id: arrival
+        property string page: ""
+        property Item item: parent
+        property real spread: page === "home" ? 0.4 : page === "quick" ? 0.18 : 0.12
+        // Extra scale at the start of the arrival (home icons grow in from 1.3).
+        property real grow: page === "home" ? 0.3 : page === "quick" ? 0.08 : 0
+        property real dx: 0
+        property real dy: 0
+        property alias value: arriveSpring.value
+        // While a page is being revealed by a finger, its items converge with it.
+        // A pinned item stays put (e.g. the icon an app card is flying into).
+        property bool pinned: false
+        // Pinned items skip the arrival entirely, so releasing the pin never
+        // reveals a half-finished fly-in.
+        onPinnedChanged: if (pinned) arriveSpring.jump(1)
+        readonly property bool tracking: page !== "" && page === root.trackingPage && !root.reducedMotion
+        readonly property real pull: pinned ? 0 : tracking ? 1 - root.trackingPeek : 1 - value
+        readonly property real zoom: 1 + grow * pull
+        visible: false
+        function measure() {
+            const c = item.mapToItem(root, item.width / 2, item.height / 2)
+            dx = (c.x - root.width / 2) * spread
+            dy = (c.y - root.height / 2) * spread
+        }
+        Spring { id: arriveSpring; value: 1; target: 1; response: 0.56; damping: 0.74; precision: 0.0008 }
+        Connections {
+            target: root
+            function onArrivalPrepare(name) {
+                if (name === arrival.page && arrival.item && !arriveSpring.running) arrival.measure()
+            }
+            function onStaggerRequested(name, from) {
+                if (name !== arrival.page || root.reducedMotion || !arrival.item) return
+                if (arrival.pinned) { arriveSpring.jump(1); return }
+                if (from === 0) arrival.measure()
+                arriveSpring.jump(from)
+                arriveSpring.go(1)
+            }
+            function onReducedMotionChanged() { if (root.reducedMotion) arriveSpring.jump(1) }
+        }
+    }
+    // Press: sinks quickly with no bounce; release springs back with overshoot.
+    component PressMotion: Item {
+        id: press
+        required property bool down
+        property real depth: 0.96
+        property alias value: pressSpring.value
+        visible: false
+        Spring { id: pressSpring; value: 1; target: 1; precision: 0.0005 }
+        onDownChanged: down ? pressSpring.go(depth, null, 0.16, 1) : pressSpring.go(1, null, 0.42, 0.5)
+        Connections {
+            target: root
+            function onReducedMotionChanged() { if (root.reducedMotion) pressSpring.jump(1) }
+        }
+    }
+    component ColorMotion: Item {
+        id: feedback
+        required property color destination
+        property color from: destination
+        property color to: destination
+        readonly property color value: Qt.rgba(from.r + (to.r - from.r) * mix.value, from.g + (to.g - from.g) * mix.value,
+                                               from.b + (to.b - from.b) * mix.value, from.a + (to.a - from.a) * mix.value)
+        visible: false
+        Spring { id: mix; value: 1; target: 1; precision: 0.002 }
+        onDestinationChanged: {
+            from = value; to = destination
+            mix.jump(0); mix.go(1, null, 0.32, 1)
+        }
+    }
+    // App window. Its geometry follows PageMotion.cardRect, so on launch it grows
+    // out of the tapped icon (at first it is only the icon; its surface and
+    // content fill in as it grows) and on close it shrinks back into it. The
+    // content is laid out at full screen size and uniformly scaled to the card.
+    component AppCard: Rectangle {
+        id: card
+        required property string name
+        property color surfaceColor: root.backgroundColor
+        readonly property real fill: cardMotion.fromIcon ? Math.max(0, Math.min(1, (cardMotion.morph - 0.03) / 0.22)) : 1
+        readonly property alias motion: cardMotion
+        default property alias content: inner.data
+        readonly property rect pose: cardMotion.cardRect
+        x: pose.x; y: pose.y; width: pose.width; height: pose.height
+        z: cardMotion.selected ? 1.5 : 0.5
+        color: Qt.rgba(surfaceColor.r, surfaceColor.g, surfaceColor.b, fill)
+        radius: cardMotion.cardRadius
+        clip: true
+        layer.enabled: root.quickBlur > 0.01 && cardMotion.shown
+        layer.effect: BackdropBlur {}
+        visible: cardMotion.active
+        enabled: cardMotion.selected
+        opacity: cardMotion.cardOpacity
+        transform: cardMotion.transforms
+        PageMotion { id: cardMotion; objectName: card.name + "Motion"; name: card.name; host: card }
+        Item {
+            id: inner
+            width: root.width; height: root.height
+            transformOrigin: Item.TopLeft
+            scale: card.width / root.width
+            y: (card.height - root.height * scale) / 2
+            opacity: card.fill
+        }
+        AppIcon {
+            objectName: card.name + "IconFace"
+            anchors.centerIn: parent
+            size: Math.min(card.width, card.height)
+            app: card.name
+            opacity: cardMotion.fromIcon ? Math.max(0, Math.min(1, 1 - (cardMotion.morph - 0.04) / 0.26)) : 0
+            visible: opacity > 0
+        }
+    }
+    component Copy: Text {
+        color: root.foreground
+        font.family: root.typeface
+        font.pixelSize: root.bodySize
+        wrapMode: Text.WordWrap
+    }
+    component Action: Button {
+        id: action
+        property string symbol: ""
+        property bool primary: false
+        property bool compact: false
+        property bool subtle: false
+        property real pressDepth: 0.96
+        property string staggerPage: ""
+        property bool pinArrival: false
+        property color ink: root.foreground
+        implicitHeight: 48
+        implicitWidth: 96
+        padding: 12
+        hoverEnabled: true
+        scale: actionPress.value * actionStagger.zoom
+        opacity: actionStagger.pinned ? 1 : actionStagger.value
+        transform: Translate { x: actionStagger.dx * actionStagger.pull; y: actionStagger.dy * actionStagger.pull }
+        PressMotion { id: actionPress; down: action.down; depth: action.pressDepth }
+        Arrival { id: actionStagger; page: action.staggerPage; pinned: action.pinArrival }
+        Accessible.name: text
+        Accessible.description: "Native shell prototype control"
+        function activateFromKeyboard() {
+            if (checkable) toggle()
+            clicked()
+        }
+        Keys.onReturnPressed: activateFromKeyboard()
+        Keys.onEnterPressed: activateFromKeyboard()
+        background: Rectangle {
+            radius: 18
+            color: actionColor.value
+            ColorMotion { id: actionColor; destination: action.down ? "#dbe5f3" : action.subtle ? "transparent" : action.primary ? root.blue : action.checkable && action.checked ? "#dbe5f3" : root.panelColor }
+            border.width: action.activeFocus ? 2 : 0
+            border.color: root.blue
+        }
+        contentItem: Item {
+          Row {
+            x: action.compact || action.primary ? (parent.width - width) / 2 : 0
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: action.compact ? 0 : 10
+            SignalIcon {
+                visible: action.symbol !== ""
+                width: visible ? 24 : 0; height: 24
+                anchors.verticalCenter: parent.verticalCenter
+                symbol: action.symbol
+                ink: action.primary ? "white" : action.ink
+            }
+            Text {
+                visible: !action.compact
+                text: action.text
+                color: action.primary ? "white" : root.foreground
+                font.family: root.typeface
+                font.pixelSize: root.bodySize
+                font.weight: Font.Medium
+                anchors.verticalCenter: parent.verticalCenter
+            }
+          }
+        }
+    }
+    // Control-center toggle. "wide": a long rounded tile with icon, title
+    // and state; otherwise a round button with its label underneath.
+    // Control-center tile. Round (fills its square cell), wide (a pill with an
+    // icon badge and title/state), or bare (just a glyph, for media controls).
+    component DemoTile: Button {
+        id: tile
+        property string symbol
+        property string title
+        property string subtitle: checked ? "On" : "Off"
+        property bool wide: false
+        property bool bare: false
+        property bool demoToggle: true
+        property real glyph: bare ? 30 : wide ? 20 : 26
+        implicitWidth: wide ? 150 : 64
+        implicitHeight: 64
+        checkable: demoToggle
+        scale: tilePress.value
+        PressMotion { id: tilePress; down: tile.down; depth: tile.bare ? 0.82 : 0.9 }
+        Accessible.name: title + (demoToggle ? ", demo " + (checked ? "on" : "off") : "")
+        Keys.onReturnPressed: { if (demoToggle) toggle(); clicked() }
+        Keys.onEnterPressed: { if (demoToggle) toggle(); clicked() }
+        ColorMotion { id: tileColor; destination: tile.checked ? root.blue : tile.down ? "#59ffffff" : "#33ffffff" }
+        background: Rectangle {
+            readonly property real d: Math.min(tile.width, tile.height)
+            x: tile.wide ? 0 : (tile.width - width) / 2; y: (tile.height - height) / 2
+            width: tile.wide ? tile.width : d; height: tile.wide ? tile.height : d
+            radius: tile.wide ? height / 2.2 : d / 2
+            color: tile.bare ? (tile.down ? "#26ffffff" : "transparent") : tile.wide ? (tile.down ? "#59000000" : "#40000000") : tileColor.value
+            border.width: tile.activeFocus ? 2 : 0
+            border.color: "#ffffff"
+        }
+        contentItem: Item {
+            Rectangle {
+                id: badge
+                visible: tile.wide
+                x: 10; y: (tile.height - height) / 2
+                width: Math.min(44, tile.height - 16); height: width; radius: width / 2
+                color: tileColor.value
+            }
+            SignalIcon {
+                id: tileIcon
+                x: tile.wide ? badge.x + (badge.width - width) / 2 : (tile.width - width) / 2
+                y: (tile.height - height) / 2
+                width: tile.glyph; height: tile.glyph
+                symbol: tile.symbol; ink: "#ffffff"
+                // A small pop when the state flips.
+                scale: tilePop.value
+                Spring { id: tilePop; value: 1; target: 1; precision: 0.0005 }
+                Connections {
+                    target: tile
+                    function onCheckedChanged() { tilePop.go(1, 3.2, 0.38, 0.55) }
+                }
+            }
+            Column {
+                visible: tile.wide
+                x: badge.x + badge.width + 10; width: tile.width - x - 10
+                anchors.verticalCenter: parent.verticalCenter
+                Copy { width: parent.width; text: tile.title; font.weight: Font.DemiBold; color: "#ffffff"; font.pixelSize: 14; elide: Text.ElideRight }
+                Copy { width: parent.width; text: tile.subtitle; font.pixelSize: 12; color: "#b3ffffff"; elide: Text.ElideRight }
+            }
+        }
+    }
+    // Tall rounded slider that fills from the bottom (HyperOS style); the
+    // fill follows the finger directly and springs on taps/keys, and the
+    // whole slider swells slightly while held.
+    component TallSlider: Slider {
+        id: ts
+        property string symbol
+        orientation: Qt.Vertical
+        padding: 0
+        scale: holdSwell.value
+        PressMotion { id: holdSwell; down: ts.pressed; depth: 1.04 }
+        Spring { id: fillSpring; precision: 0.001 }
+        Component.onCompleted: fillSpring.jump(position)
+        // Left/right adjust too, not just up/down.
+        Keys.onRightPressed: { increase(); moved() }
+        Keys.onLeftPressed: { decrease(); moved() }
+        onPositionChanged: ts.pressed ? fillSpring.jump(position) : fillSpring.go(position, null, 0.32, 0.86)
+        background: Rectangle {
+            radius: width / 2.4; color: "#40000000"; clip: true
+            border.width: ts.activeFocus ? 2 : 0; border.color: "#ffffff"
+            Rectangle {
+                y: parent.height * (1 - Math.max(0, Math.min(1, fillSpring.value)))
+                width: parent.width; height: parent.height - y
+                radius: parent.radius
+                color: "#f2ffffff"
+                // Square off the top edge once the fill is taller than the corner.
+                Rectangle { width: parent.width; height: Math.max(0, Math.min(parent.radius, parent.height - parent.radius)); color: parent.color }
+            }
+        }
+        handle: Item {}
+        contentItem: Item {
+            SignalIcon {
+                anchors.horizontalCenter: parent.horizontalCenter
+                y: parent.height - 40
+                width: 24; height: 24; symbol: ts.symbol
+                ink: fillSpring.value > 0.18 ? "#202e3c" : "#ffffff"
+            }
+        }
+    }
+    // Frosted glass: a live, blurred and slightly saturated copy of whatever
+    // `backdrop` shows behind this item, clipped to a rounded shape and tinted.
+    // The covered region is re-measured every frame while visible, so it stays
+    // correct through zooms, arrivals and gestures. Padding around the sampled
+    // region keeps the blur from darkening at the edges.
+    component Frost: Item {
+        id: frost
+        property Item backdrop: homeWallpaper
+        property real radius: 0
+        property color tint: "#33ffffff"
+        property real blurAmount: 1
+        readonly property real pad: 40
+        property rect area: Qt.rect(0, 0, 1, 1)
+        function measure() {
+            if (!backdrop) return
+            const a = mapToItem(backdrop, -pad, -pad), b = mapToItem(backdrop, width + pad, height + pad)
+            const r = Qt.rect(a.x, a.y, Math.max(1, b.x - a.x), Math.max(1, b.y - a.y))
+            if (r !== area) area = r
+        }
+        FrameAnimation { running: frost.visible && frost.opacity > 0; onTriggered: frost.measure() }
+        Component.onCompleted: measure()
+        Item {
+            id: frostBody
+            anchors.fill: parent
+            layer.enabled: true
+            layer.effect: MultiEffect {
+                maskEnabled: true
+                maskSource: frostMask
+                maskThresholdMin: 0.5
+                maskSpreadAtMin: 1
+            }
+            ShaderEffectSource {
+                id: frostSource
+                sourceItem: frost.backdrop
+                sourceRect: frost.area
+                live: true
+                visible: false
+            }
+            MultiEffect {
+                x: -frost.pad; y: -frost.pad
+                width: frost.width + 2 * frost.pad; height: frost.height + 2 * frost.pad
+                source: frostSource
+                autoPaddingEnabled: false
+                blurEnabled: true
+                blur: frost.blurAmount
+                blurMax: 48
+                saturation: 0.35
+            }
+            Rectangle { anchors.fill: parent; color: frost.tint }
+        }
+        Item {
+            id: frostMask
+            anchors.fill: parent
+            layer.enabled: true
+            visible: false
+            Rectangle { anchors.fill: parent; radius: frost.radius; color: "black" }
+        }
+    }
+    // Control center blur: everything beneath it (wallpaper, home, apps) blurs
+    // in step with its reveal, like iOS's background material.
+    readonly property real quickBlur: quickMotion.visibility
+    component BackdropBlur: MultiEffect {
+        autoPaddingEnabled: false
+        blurEnabled: true
+        blur: root.quickBlur
+        blurMax: 48
+        saturation: 0.2 * root.quickBlur
+    }
+    // iOS-style app icon: a continuous-corner "squircle" (superellipse, n = 5)
+    // filled with a vertical gradient, a soft top sheen and a white Adwaita
+    // glyph. `dim` darkens it while pressed.
+    readonly property string squirclePath: {
+        let d = ""
+        for (let i = 0; i < 96; ++i) {
+            const t = i / 96 * 2 * Math.PI, c = Math.cos(t), sn = Math.sin(t)
+            const x = 0.5 + 0.5 * Math.sign(c) * Math.pow(Math.abs(c), 0.4)
+            const y = 0.5 + 0.5 * Math.sign(sn) * Math.pow(Math.abs(sn), 0.4)
+            d += (i ? " L " : "M ") + x.toFixed(4) + " " + y.toFixed(4)
+        }
+        return d + " Z"
+    }
+    component AppIcon: Item {
+        id: appIcon
+        property string app
+        property real size: root.appIconSize
+        property real dim: 0
+        readonly property var spec: root.appIcons[app] || { glyph: "grid", top: "#777777", bottom: "#444444" }
+        width: size; height: size
+        Shape {
+            anchors.fill: parent
+            preferredRendererType: Shape.CurveRenderer
+            ShapePath {
+                strokeWidth: -1
+                scale: Qt.size(appIcon.width, appIcon.height)
+                fillGradient: LinearGradient {
+                    x1: 0; y1: 0; x2: 0; y2: 1
+                    GradientStop { position: 0; color: appIcon.spec.top }
+                    GradientStop { position: 1; color: appIcon.spec.bottom }
+                }
+                PathSvg { path: root.squirclePath }
+            }
+            // Sheen over the upper half, then the press dim.
+            ShapePath {
+                strokeWidth: -1
+                scale: Qt.size(appIcon.width, appIcon.height)
+                fillGradient: LinearGradient {
+                    x1: 0; y1: 0; x2: 0; y2: 1
+                    GradientStop { position: 0; color: "#38ffffff" }
+                    GradientStop { position: 0.5; color: "#00ffffff" }
+                }
+                PathSvg { path: root.squirclePath }
+            }
+            ShapePath {
+                strokeWidth: -1
+                scale: Qt.size(appIcon.width, appIcon.height)
+                fillColor: Qt.rgba(0, 0, 0, 0.32 * appIcon.dim)
+                PathSvg { path: root.squirclePath }
+            }
+        }
+        SignalIcon {
+            anchors.centerIn: parent
+            width: Math.round(appIcon.size * 0.56); height: width
+            sourceSize.width: 128; sourceSize.height: 128
+            ink: "#ffffff"; symbol: appIcon.spec.glyph
+            opacity: 1 - 0.25 * appIcon.dim
+        }
+    }
+    // Launcher icon in the dock.
+    component AppTile: Action {
+        id: appTile
+        property string destination
+        // An app card is flying back into the dock: the dock is its target, so
+        // it stays put (no radial fly-in) and the card lands on a still icon.
+        pinArrival: root.dockReturning
+        property bool dock: false
+        readonly property real iconSize: root.appIconSize
+        // Icon centre in tile coordinates: where the app card grows from.
+        readonly property point iconCenter: Qt.point(width / 2, topPadding + iconSize / 2)
+        implicitWidth: dock ? 60 : 76
+        implicitHeight: dock ? 64 : 96
+        padding: 0
+        topPadding: dock ? 6 : 8
+        pressDepth: 0.9
+        onClicked: {
+            root.launchTile = appTile
+            root.openPage(destination, mapToItem(root, iconCenter.x, iconCenter.y))
+        }
+        // While this tile's app card is out, the card *is* the icon: the tile
+        // stays hidden until the card has physically arrived on it (size and
+        // position), then the two swap in one frame. At that point they are
+        // pixel-identical, so the icon visibly travels home rather than
+        // fading in at its slot while the card is still on its way.
+        readonly property PageMotion appMotion: root.motionFor(destination)
+        readonly property bool launchedHere: root.launchTile === appTile && appMotion.fromIcon
+                                             && (appMotion.active || appMotion.closeProgress > 0.07)
+        readonly property real cover: launchedHere && !appMotion.landed && (appMotion.morphTarget !== 0 || appMotion.closeProgress > 0.004) ? 1 : 0
+        // Landing: every landing gets a small, clearly visible squish-and-spring
+        // (a minimum dip even at ~zero speed), like iOS settling an icon. The
+        // card's shrinking speed adds to the dip and is capped so a fast flick
+        // never looks cartoonish.
+        property bool landed: true
+        onCoverChanged: if (cover > 0.5) landed = false
+        // The hand-off happens only once the card has shrunk to exactly icon
+        // size and gone (morph ~ 0). The icon then *continues* the card's
+        // motion: it starts at full size moving with the card's shrink rate
+        // (scale/s, capped), sinks, springs past 1 and settles, so there is
+        // no size jump between the last card frame and the first icon frame.
+        readonly property bool cardHome: appMotion.landed
+        // Direction the card is travelling as it comes home (smoothed screen
+        // motion of its centre), so the landing follows the gesture.
+        property point lastCard: Qt.point(0, 0)
+        property real approachX: 0
+        property real approachY: 0
+        readonly property point cardCentre: launchedHere ? appMotion.screenCentre : Qt.point(0, 0)
+        onLaunchedHereChanged: { lastCard = appMotion.screenCentre; approachX = 0; approachY = 0 }
+        onCardCentreChanged: {
+            if (!launchedHere || appMotion.morphTarget !== 0) return
+            approachX = approachX * 0.7 + (cardCentre.x - lastCard.x) * 0.3
+            approachY = approachY * 0.7 + (cardCentre.y - lastCard.y) * 0.3
+            lastCard = cardCentre
+        }
+        onCardHomeChanged: {
+            if (!cardHome || landed) return
+            landed = true
+            // Continue the card exactly: start at its size and its offset from
+            // the slot, moving at its speed, then spring home with a soft dip.
+            const c = appMotion.screenCentre
+            const home = appTile.mapToItem(root, appTile.iconCenter.x, appTile.iconCenter.y)
+            const startScale = appMotion.cardRect.width * appMotion.shownZoom / appTile.iconSize
+            landSpring.jump(startScale)
+            landSpring.go(1, -0.9 - Math.min(0.5, root.lastFlickSpeed / 6000), 0.36, 0.6)
+            // approach is px per frame (smoothed); ~60 frames per second.
+            const vx = Math.max(-500, Math.min(500, approachX * 60)), vy = Math.max(-500, Math.min(500, approachY * 60))
+            landX.jump(c.x - home.x); landX.go(0, vx, 0.26, 0.72)
+            landY.jump(c.y - home.y); landY.go(0, vy, 0.26, 0.72)
+            root.lastFlickSpeed = 0
+        }
+        Spring { id: landSpring; value: 1; target: 1; precision: 0.0005 }
+        Spring { id: landX; precision: 0.05 }
+        Spring { id: landY; precision: 0.05 }
+        ColorMotion { id: tileDim; destination: appTile.down ? "#ffffff" : "#000000" }
+        background: Rectangle {
+            radius: 16
+            color: appTile.hovered && !appTile.down ? "#14ffffff" : "transparent"
+            border.width: appTile.activeFocus ? 2 : 0; border.color: "#ffffff"
+        }
+        contentItem: Column {
+            spacing: 6
+            AppIcon {
+                size: appTile.iconSize
+                anchors.horizontalCenter: parent.horizontalCenter
+                app: appTile.destination
+                dim: tileDim.value.r
+                opacity: 1 - appTile.cover
+                scale: landSpring.value
+                transform: Translate { objectName: "landShift"; x: landX.value; y: landY.value }
+            }
+            Copy { visible: !appTile.dock; color: root.nightInk; text: appTile.text; font.pixelSize: 12; font.weight: Font.Medium; anchors.horizontalCenter: parent.horizontalCenter }
+        }
+    }
+
+    // Top bar: the system status pill (signal, Wi-Fi, sound, battery) sits in
+    // the top-left corner and opens quick settings, the clock is centred, and
+    // nothing else competes with them. Transparent over the wallpaper, black on apps.
+    Item {
+        id: topBar
+        objectName: "topBar"
+        z: 5
+        width: parent.width; height: 32
+        opacity: 1 - root.lockOpacity
+        visible: opacity > 0.01
+        enabled: !root.locked
+        // Full-width and transparent: the bar belongs to whatever is behind
+        // it. Its ink follows the page (light over the wallpaper and terminal,
+        // dark over light apps); clock and status sit together on the right.
+        component BarButton: Action {
+            id: barButton
+            property bool lit: false
+            y: 0; height: 44
+            padding: 0
+            pressDepth: 0.94
+            // Only the top 32 px are drawn; the rest extends the touch target.
+            background: Item {
+                Rectangle {
+                    y: 3; width: parent.width; height: 26; radius: 13
+                    color: Qt.rgba(root.chromeInk.r, root.chromeInk.g, root.chromeInk.b,
+                                   barButton.down || barButton.lit ? 0.18 : barButton.hovered ? 0.1 : 0)
+                    border.width: barButton.activeFocus ? 2 : 0; border.color: root.chromeInk
+                }
+            }
+        }
+        BarButton {
+            id: statusButton
+            objectName: "quickButton"
+            x: 6; width: statusRow.width + 20
+            text: "Quick settings"
+            lit: root.page === "quick"
+            Accessible.description: "Wi-Fi, sound and system controls (demo)"
+            onClicked: root.page === "quick" ? root.goBack() : root.openPage("quick")
+            contentItem: Item {
+                Row {
+                    id: statusRow
+                    x: 10; height: 32
+                    spacing: 7
+                    SignalIcon { y: 8; width: 16; height: 16; ink: root.chromeInk; symbol: "signal" }
+                    SignalIcon { y: 8; width: 16; height: 16; ink: root.chromeInk; symbol: root.wifiDemo ? "wifi" : "wifi-off" }
+                    SignalIcon { y: 8; width: 16; height: 16; ink: root.chromeInk; symbol: root.soundDemo ? "sound" : "sound-off" }
+                    SignalIcon { y: 8; width: 16; height: 16; ink: root.chromeInk; symbol: "battery" }
+                }
+            }
+        }
+        // Weekday, date and time on the right.
+        Text {
+            objectName: "topBarClock"
+            anchors.right: parent.right; anchors.rightMargin: 16
+            height: 32; verticalAlignment: Text.AlignVCenter
+            text: Qt.formatDate(root.now, "ddd d MMM") + "  " + root.timeText
+            color: root.chromeInk
+            font.family: root.typeface; font.pixelSize: 13; font.weight: Font.DemiBold
+        }
+    }
+
+    Item {
+        id: lockPage
+        objectName: "lockPage"
+        // As a cover sheet it slides over the page it covers.
+        z: root.coverReturn !== "" || root.gesture === "notify" ? 4 : 1
+        visible: lockMotion.active
+        enabled: lockMotion.selected
+        opacity: root.lockOpacity
+        transform: lockMotion.transforms
+        PageMotion { id: lockMotion; objectName: "lockMotion"; name: "lock"; host: lockPage; extraY: root.lockDrag }
+        // Clock rows arrive in sequence and lag slightly behind an unlock drag.
+        Arrival { id: lockDateIn; item: lockDateText; page: "lock" }
+        Arrival { id: lockHoursIn; item: lockHoursText; page: "lock" }
+        Arrival { id: lockMinutesIn; item: lockMinutesText; page: "lock" }
+        readonly property real clockLag: -root.lockDrag * 0.35
+        anchors.fill: parent
+        // Solid base so the sheet never shows the page beneath it.
+        Rectangle { anchors.fill: parent; color: "#3d4f63" }
+        Image {
+            id: mountainBackdrop
+            objectName: "lockWallpaperImage"
+            anchors.fill: parent; source: "assets/mountain-mist.svg"
+            sourceSize.width: 1080; sourceSize.height: 2280
+            layer.enabled: true
+            layer.effect: MultiEffect {
+                blurEnabled: true
+                blur: 0.3
+                blurMax: 16
+            }
+        }
+        Rectangle { anchors.fill: parent; color: "#493860"; opacity: root.lockWallpaper === "twilight" ? 0.32 : 0 }
+        ShaderEffectSource {
+            id: clockBackdropSource
+            sourceItem: mountainBackdrop
+            live: true
+            visible: false
+        }
+        Item {
+            id: clockMask
+            anchors.fill: parent
+            Text {
+                anchors.horizontalCenter: parent.horizontalCenter
+                y: 163; width: 162; height: 170
+                opacity: lockHoursIn.value
+                transform: Translate { x: lockHoursIn.dx * lockHoursIn.pull; y: lockHoursIn.dy * lockHoursIn.pull + lockPage.clockLag }
+                text: root.hourText; color: "white"
+                font.family: lockFont.name; font.pixelSize: 190; font.weight: Font.ExtraLight
+                font.letterSpacing: -3; renderType: Text.QtRendering
+                horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+            }
+            Text {
+                anchors.horizontalCenter: parent.horizontalCenter
+                y: 332; width: 162; height: 170
+                opacity: lockMinutesIn.value
+                transform: Translate { x: lockMinutesIn.dx * lockMinutesIn.pull; y: lockMinutesIn.dy * lockMinutesIn.pull + lockPage.clockLag }
+                text: root.minuteText; color: "white"
+                font.family: lockFont.name; font.pixelSize: 190; font.weight: Font.ExtraLight
+                font.letterSpacing: -3; renderType: Text.QtRendering
+                horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+            }
+        }
+        ShaderEffectSource {
+            id: clockMaskSource
+            sourceItem: clockMask
+            hideSource: true
+            live: true
+            visible: false
+        }
+        MultiEffect {
+            objectName: "clockBackdropBlur"
+            anchors.fill: parent
+            source: clockBackdropSource
+            maskEnabled: true
+            maskSource: clockMaskSource
+            blurEnabled: true
+            blur: 0.65
+            blurMax: 32
+            autoPaddingEnabled: false
+        }
+        Copy {
+            id: lockDateText
+            objectName: "lockDate"
+            y: 143; width: parent.width; horizontalAlignment: Text.AlignHCenter
+            opacity: lockDateIn.value
+            transform: Translate { x: lockDateIn.dx * lockDateIn.pull; y: lockDateIn.dy * lockDateIn.pull + lockPage.clockLag }
+            text: Qt.formatDate(root.now, "MMM dd  ddd")
+            font.pixelSize: 13; font.weight: Font.Normal; color: "#e5eef5"
+        }
+        Text {
+            id: lockHoursText
+            objectName: "lockHours"
+            opacity: 0.4 * lockHoursIn.value
+            transform: Translate { x: lockHoursIn.dx * lockHoursIn.pull; y: lockHoursIn.dy * lockHoursIn.pull + lockPage.clockLag }
+            anchors.horizontalCenter: parent.horizontalCenter; y: 163; width: 162; height: 170
+            text: root.hourText; color: root.lockMinuteColor
+            font.family: lockFont.name; font.pixelSize: 190; font.weight: Font.ExtraLight
+            font.letterSpacing: -3
+            renderType: Text.QtRendering
+            horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+            Accessible.name: "Current time " + root.timeText
+        }
+        Text {
+            id: lockMinutesText
+            objectName: "lockMinutes"
+            opacity: 0.4 * lockMinutesIn.value * (1 - fanSpring.value)
+            transform: Translate { x: lockMinutesIn.dx * lockMinutesIn.pull; y: lockMinutesIn.dy * lockMinutesIn.pull + lockPage.clockLag }
+            anchors.horizontalCenter: parent.horizontalCenter; y: 332; width: 162; height: 170
+            text: root.minuteText; color: root.lockMinuteColor
+            font.family: lockFont.name; font.pixelSize: 190; font.weight: Font.ExtraLight
+            font.letterSpacing: -3
+            renderType: Text.QtRendering
+            horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+            Accessible.ignored: true
+        }
+        Action {
+            id: customizeButton
+            objectName: "customizeLockButton"
+            x: (parent.width - width) / 2; y: 673; width: 126; height: 48
+            text: "Customize"
+            onClicked: appearance.open()
+            background: Rectangle {
+                radius: 24; color: customizeButton.down ? "#44698098" : "transparent"
+                border.width: customizeButton.activeFocus ? 2 : 1
+                border.color: customizeButton.activeFocus ? "#ffffff" : "#33ffffff"
+                Frost { anchors.fill: parent; z: -1; radius: parent.radius; backdrop: mountainBackdrop; tint: "#263e5971" }
+            }
+            contentItem: Text { text: customizeButton.text; color: "#eff6fb"; font.family: root.typeface; font.pixelSize: root.largeText ? 16 : 13; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+        }
+        // Notifications: a collapsed stack under the clock; tap to fan it out
+        // (the minutes fade), swipe a card sideways to dismiss, tap to open.
+        Spring { id: fanSpring; precision: 0.001 }
+        Connections { target: root; function onNotesExpandedChanged() { fanSpring.go(root.notesExpanded ? 1 : 0, null, 0.42, 0.74) } }
+        Item {
+            id: noteStack
+            objectName: "notificationStack"
+            x: 16; width: parent.width - 32; y: 0; height: parent.height
+            readonly property int count: root.notifications.length
+            Repeater {
+                model: root.notifications
+                delegate: Item {
+                    id: note
+                    required property var modelData
+                    required property int index
+                    objectName: "notification_" + modelData.key
+                    readonly property int depth: index           // 0 = front (newest)
+                    readonly property real fan: fanSpring.value
+                    // Stacked: front card at 528, the next two peek below it.
+                    readonly property real stackY: 528 + Math.min(depth, 2) * 8
+                    readonly property real listY: 528 - depth * 72
+                    width: noteStack.width; height: 64
+                    y: stackY + (listY - stackY) * fan + arrive.value
+                    z: 10 - depth
+                    scale: (1 - Math.min(depth, 2) * 0.05) * (1 - fan) + fan
+                    opacity: (depth < 3 ? 1 : 0) * (1 - fan) + fan * (depth < 6 ? 1 : 0)
+                    visible: opacity > 0.01 && root.lockOpacity > 0
+                    transform: Translate { x: swipeX.value }
+                    Spring { id: swipeX; precision: 0.3; onRested: if (Math.abs(target) > 1) root.dismissNotification(note.modelData.key) }
+                    Spring { id: arrive; precision: 0.2 }
+                    Component.onCompleted: { arrive.jump(30); arrive.go(0, null, 0.45, 0.72) }
+                    Rectangle {
+                        anchors.fill: parent; radius: 20
+                        color: "#a6141a24"; border.width: 1; border.color: "#1fffffff"
+                        Frost { anchors.fill: parent; z: -1; radius: parent.radius; backdrop: mountainBackdrop; tint: "#33141a24" }
+                    }
+                    AppIcon { x: 12; y: 12; size: 40; app: note.modelData.app }
+                    Text { x: 64; y: 12; text: note.modelData.title; color: "#ffffff"; font.family: root.typeface; font.pixelSize: 14; font.weight: Font.DemiBold }
+                    Text { anchors.right: parent.right; anchors.rightMargin: 14; y: 13; text: note.modelData.time; color: "#99ffffff"; font.family: root.typeface; font.pixelSize: 11 }
+                    Text { x: 64; y: 33; width: parent.width - 78; text: note.modelData.body; color: "#d9ffffff"; elide: Text.ElideRight; font.family: root.typeface; font.pixelSize: 13 }
+                    Text {
+                        visible: note.depth === 0 && noteStack.count > 1 && note.fan < 0.5
+                        anchors.right: parent.right; anchors.rightMargin: 14; y: 33
+                        text: "+" + (noteStack.count - 1); color: "#99ffffff"; font.family: root.typeface; font.pixelSize: 11
+                    }
+                    DragHandler {
+                        id: noteDrag
+                        target: null; yAxis.enabled: false
+                        enabled: note.depth === 0 || root.notesExpanded
+                        onTranslationChanged: if (active) swipeX.jump(translation.x)
+                        onActiveChanged: {
+                            if (active) return
+                            const v = centroid.velocity.x
+                            if (Math.abs(translation.x + v * 0.2) > note.width * 0.4)
+                                swipeX.go(Math.sign(translation.x + v * 0.2) * (note.width + 40), v, 0.3, 1)
+                            else swipeX.go(0, v, 0.32, 0.7)
+                        }
+                    }
+                    TapHandler {
+                        gesturePolicy: TapHandler.ReleaseWithinBounds
+                        enabled: note.depth === 0 || root.notesExpanded
+                        onTapped: (!root.notesExpanded && noteStack.count > 1) ? root.notesExpanded = true : root.openNotification(note.modelData)
+                    }
+                }
+            }
+            Action {
+                objectName: "clearNotifications"
+                visible: fanSpring.value > 0.05 && noteStack.count > 0
+                opacity: fanSpring.value
+                x: noteStack.width - width; y: 528 - noteStack.count * 72 + 16; width: 104; height: 36
+                text: "Clear all"; compact: true; subtle: true
+                onClicked: { root.notifications = []; root.notesExpanded = false }
+            }
+        }
+        Action {
+            id: enterButton
+            objectName: "unlockButton"
+            x: 70; y: 611; width: parent.width - 140; height: 48
+            text: "Swipe up to open"
+            opacity: 1 - root.unlockPeek * 2
+            Accessible.name: "Open demo shell"
+            Accessible.description: "Activate or swipe up to enter the demo; no authentication"
+            onClicked: root.commitUnlock(0)
+            background: Rectangle { radius: 24; color: enterButton.down ? "#40587890" : "transparent"; border.width: enterButton.activeFocus ? 2 : 0; border.color: "white" }
+            contentItem: Text {
+                text: enterButton.text; color: "#bacbda"
+                transform: Translate { id: hintDrift; y: hintSpring.value }
+                // Slow, quiet nudge upward: a velocity kick on a soft spring.
+                Spring { id: hintSpring; precision: 0.05 }
+                Timer {
+                    interval: 2800; repeat: true
+                    running: root.locked && !root.reducedMotion && !appearance.visible && root.lockDrag === 0
+                    onTriggered: hintSpring.go(0, -60, 0.7, 0.45)
+                    onRunningChanged: if (!running) hintSpring.jump(0)
+                } font.family: root.typeface; font.pixelSize: root.largeText ? 15 : 11; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+            }
+        }
+        Copy { y: 736; width: parent.width; horizontalAlignment: Text.AlignHCenter; text: "okemOS · demo"; font.pixelSize: 9; color: "#9db2c3" }
+        Spring {
+            id: popSpring; precision: 0.002
+            onValueChanged: { appearance.opacity = Math.max(0, Math.min(1, value)); appearance.scale = 0.88 + 0.12 * value }
+        }
+        Popup {
+            id: appearance
+            objectName: "lockAppearancePanel"
+            x: 20; y: 282; width: lockPage.width - 40
+            padding: 20; modal: true; focus: true
+            // Spring-driven: pops in with a slight overshoot, retargets if
+            // closed mid-flight.
+            enter: Transition { PauseAnimation { duration: root.reducedMotion ? 0 : 320 } }
+            exit: Transition { PauseAnimation { duration: root.reducedMotion ? 0 : 200 } }
+            onAboutToShow: { popSpring.jump(0); popSpring.go(1, null, 0.38, 0.72) }
+            onAboutToHide: popSpring.go(0, null, 0.22, 1)
+            onClosed: if (root.locked) customizeButton.forceActiveFocus()
+            background: Rectangle { radius: 26; color: "#f2f5f8" }
+            contentItem: Column {
+                spacing: 12
+                Copy { text: "Lock appearance"; font.pixelSize: 24; font.weight: Font.Medium }
+                Copy { width: parent.width; text: "Preview only · saved for this session"; color: root.muted; font.pixelSize: 13 }
+                Copy { text: "Clock color: " + (root.lockClockColor.toString() === "#b9e0f3" ? "Ice blue" : "White"); font.pixelSize: 13 }
+                RowLayout {
+                    width: parent.width; spacing: 8
+                    Action { objectName: "lockBlueButton"; text: "Ice blue"; Layout.fillWidth: true; checkable: true; checked: root.lockClockColor.toString() === "#b9e0f3"; onClicked: root.lockClockColor = "#b9e0f3" }
+                    Action { objectName: "lockWhiteButton"; text: "White"; Layout.fillWidth: true; checkable: true; checked: root.lockClockColor.toString() !== "#b9e0f3"; onClicked: root.lockClockColor = "#ffffff" }
+                }
+                Copy { text: "Mountain light: " + (root.lockWallpaper === "mist" ? "Mist blue" : "Twilight"); font.pixelSize: 13 }
+                RowLayout {
+                    width: parent.width; spacing: 8
+                    Action { objectName: "lockMistButton"; text: "Mist blue"; Layout.fillWidth: true; onClicked: root.lockWallpaper = "mist" }
+                    Action { objectName: "lockTwilightButton"; text: "Twilight"; Layout.fillWidth: true; onClicked: root.lockWallpaper = "twilight" }
+                }
+                Action { objectName: "lockAppearanceDoneButton"; width: parent.width; text: "Return to lock"; primary: true; onClicked: appearance.close() }
+            }
+        }
+    }
+
+    Item {
+        id: homePage
+        objectName: "homePage"
+        visible: homeMotion.active || root.unlockPeek > 0
+        enabled: homeMotion.selected
+        opacity: root.homeOpacity
+        transform: homeMotion.transforms
+        PageMotion { id: homeMotion; objectName: "homeMotion"; name: "home"; host: homePage; effectiveZoom: root.homeZoom; zoomOrigin: root.homeOrigin }
+        // Full screen so the control-center blur layer covers all of home.
+        anchors.fill: parent
+        layer.enabled: root.quickBlur > 0.01
+        layer.effect: BackdropBlur {}
+        Arrival { id: homeClockIn; item: homeClock; page: "home" }
+        Arrival { id: homeDateIn; item: homeDate; page: "home" }
+        Arrival { id: homeDockIn; item: homeDock; page: "home"; pinned: root.dockReturning }
+        Item {
+        id: homeContent
+        x: 24; y: 92; width: parent.width - 48; height: 580
+        Copy { id: homeClock; color: root.nightInk; y: -28; text: root.timeText; font.pixelSize: 76; font.weight: Font.Light; font.letterSpacing: -4; opacity: homeClockIn.value; transform: Translate { x: homeClockIn.dx * homeClockIn.pull; y: homeClockIn.dy * homeClockIn.pull } }
+        Copy { id: homeDate; color: root.nightInk; y: 66; text: Qt.formatDate(root.now, "ddd, d MMMM"); font.pixelSize: 14; opacity: homeDateIn.value; transform: Translate { x: homeDateIn.dx * homeDateIn.pull; y: homeDateIn.dy * homeDateIn.pull } }
+        // Dock with every app, on frosted glass.
+        Rectangle {
+            id: homeDock
+            y: 508; x: (parent.width - width) / 2
+            width: dockRow.width + 20; height: 80; radius: 32
+            color: "transparent"
+            border.width: 1; border.color: "#2effffff"
+            opacity: homeDockIn.pinned ? 1 : homeDockIn.value
+            Frost { anchors.fill: parent; radius: parent.radius; tint: "#2effffff"; z: -1 }
+            Row {
+                id: dockRow
+                anchors.centerIn: parent; spacing: 2
+                AppTile { id: settingsTile; objectName: "settingsApp"; dock: true; text: "Settings"; destination: "settings"; staggerPage: "home" }
+                AppTile { id: notesTile; objectName: "notesApp"; dock: true; text: "Notes"; destination: "notes"; staggerPage: "home" }
+                AppTile { id: terminalTile; objectName: "terminalApp"; dock: true; text: "Terminal"; destination: "terminal"; staggerPage: "home" }
+                AppTile { id: clockTile; objectName: "clockApp"; dock: true; text: "Clock"; destination: "clock"; staggerPage: "home" }
+                AppTile { id: aboutTile; objectName: "aboutApp"; dock: true; text: "About"; destination: "about"; staggerPage: "home" }
+            }
+        }
+        }
+    }
+
+    Item {
+        id: quickPage
+        objectName: "quickPage"
+        z: 3
+        visible: quickMotion.active
+        enabled: quickMotion.selected
+        opacity: quickMotion.visibility
+        transform: quickMotion.transforms
+        PageMotion { id: quickMotion; objectName: "quickMotion"; name: "quick"; host: quickPage }
+        x: 16; y: 40; width: parent.width - 32
+        readonly property real gap: 12
+        readonly property real cell: (width - 3 * gap) / 4
+        readonly property real span2: cell * 2 + gap
+        readonly property real half: span2
+        // Row r drops in from above with a lag, landing with the overshoot.
+        component CcRow: Item {
+            id: ccRowItem
+            property int row: 0
+            readonly property real reveal: root.ccRow(row)
+            width: parent ? parent.width : 0
+            opacity: Math.max(0, Math.min(1, reveal * 1.5))
+            transform: [
+                Translate { y: -(30 + 18 * ccRowItem.row) * (1 - ccRowItem.reveal) },
+                Scale { origin.x: ccRowItem.width / 2; xScale: 0.94 + 0.06 * ccRowItem.reveal; yScale: xScale }
+            ]
+        }
+        function clock(t) { const s = Math.max(0, Math.round(t)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0") }
+        // Top row: edit, close, lock.
+        CcRow {
+            row: 0; height: 40
+            DemoTile { objectName: "ccEditButton"; bare: true; glyph: 20; implicitWidth: 40; implicitHeight: 40; title: "Edit controls (demo)"; symbol: "plus"; demoToggle: false }
+            DemoTile {
+                objectName: "ccCloseButton"; bare: true; glyph: 22
+                x: (parent.width - width) / 2; implicitWidth: 56; implicitHeight: 40
+                title: "Close control center"; symbol: "chevron-down"; demoToggle: false
+                onClicked: root.goBack()
+            }
+            DemoTile { objectName: "lockNowTile"; bare: true; glyph: 20; anchors.right: parent.right; implicitWidth: 40; implicitHeight: 40; title: "Lock"; symbol: "power"; demoToggle: false; onClicked: root.demoLock() }
+        }
+        // Connectivity.
+        CcRow {
+            row: 1; y: 52; height: quickPage.cell
+            DemoTile { objectName: "airplaneTile"; width: quickPage.cell; height: quickPage.cell; title: "Airplane mode"; symbol: "airplane"; checked: root.airplaneDemo; onClicked: root.airplaneDemo = checked }
+            DemoTile { objectName: "bluetoothTile"; x: quickPage.cell + quickPage.gap; width: quickPage.cell; height: quickPage.cell; title: "Bluetooth"; symbol: "bluetooth"; checked: root.bluetoothDemo; onClicked: root.bluetoothDemo = checked }
+            DemoTile { objectName: "wifiTile"; wide: true; x: quickPage.span2 + quickPage.gap; width: quickPage.span2; height: quickPage.cell; title: "Wi-Fi"; subtitle: checked ? "okem-home" : "Off"; symbol: checked ? "wifi" : "wifi-off"; checked: root.wifiDemo; onClicked: root.wifiDemo = checked }
+        }
+        // Now playing (demo).
+        CcRow {
+            row: 2; y: 52 + quickPage.cell + quickPage.gap; height: quickPage.span2
+            Rectangle {
+                id: mediaCard
+                objectName: "mediaCard"
+                width: parent.width; height: parent.height; radius: 30
+                color: "#40000000"
+                Rectangle {
+                    x: 16; y: 16; width: 56; height: 56; radius: 14
+                    gradient: Gradient {
+                        GradientStop { position: 0; color: "#ff8a5c" }
+                        GradientStop { position: 1; color: "#7a3cff" }
+                    }
+                    SignalIcon { anchors.centerIn: parent; width: 26; height: 26; symbol: "notes"; ink: "#ffffff" }
+                }
+                Column {
+                    x: 86; y: 20; width: parent.width - x - 64
+                    Copy { width: parent.width; text: "Night Drive"; color: "#ffffff"; font.weight: Font.DemiBold; font.pixelSize: 15; elide: Text.ElideRight }
+                    Copy { width: parent.width; text: "okemOS · demo track"; color: "#b3ffffff"; font.pixelSize: 13; elide: Text.ElideRight }
+                }
+                Rectangle {
+                    anchors.right: parent.right; anchors.rightMargin: 16; y: 22
+                    width: 40; height: 40; radius: 20; color: "#33ffffff"
+                    SignalIcon { anchors.centerIn: parent; width: 20; height: 20; symbol: "headphones"; ink: "#ffffff" }
+                }
+                Row {
+                    anchors.horizontalCenter: parent.horizontalCenter; y: 76; spacing: 28
+                    DemoTile { objectName: "skipBackTile"; bare: true; implicitWidth: 48; implicitHeight: 44; title: "Previous (demo)"; symbol: "skip-back"; demoToggle: false; onClicked: root.mediaTime = 0 }
+                    DemoTile {
+                        objectName: "playTile"; bare: true; glyph: 34; implicitWidth: 52; implicitHeight: 44
+                        title: ""; symbol: root.playingDemo ? "pause" : "play"
+                        checked: root.playingDemo; onClicked: root.playingDemo = checked
+                        Accessible.name: root.playingDemo ? "Pause (demo)" : "Play (demo)"
+                    }
+                    DemoTile { objectName: "skipForwardTile"; bare: true; implicitWidth: 48; implicitHeight: 44; title: "Next (demo)"; symbol: "skip-forward"; demoToggle: false; onClicked: root.mediaTime = 0 }
+                }
+                FrameAnimation {
+                    running: root.playingDemo && root.page === "quick"
+                    onTriggered: root.mediaTime = (root.mediaTime + frameTime) % root.mediaLength
+                }
+                Copy { x: 16; y: parent.height - 30; width: 36; text: quickPage.clock(root.mediaTime); color: "#b3ffffff"; font.pixelSize: 11 }
+                Rectangle {
+                    x: 56; y: parent.height - 24; width: parent.width - 112; height: 5; radius: 2.5; color: "#33ffffff"
+                    Rectangle { width: parent.width * root.mediaTime / root.mediaLength; height: parent.height; radius: 2.5; color: "#ffffff" }
+                }
+                Copy { anchors.right: parent.right; anchors.rightMargin: 16; y: parent.height - 30; text: "-" + quickPage.clock(root.mediaLength - root.mediaTime); color: "#b3ffffff"; font.pixelSize: 11 }
+            }
+        }
+        // Wide toggles.
+        CcRow {
+            row: 3; y: 52 + quickPage.cell * 3 + quickPage.gap * 3; height: quickPage.cell
+            DemoTile { objectName: "quietTile"; wide: true; width: quickPage.span2; height: quickPage.cell; title: "Quiet"; symbol: "moon"; checked: root.quietDemo; onClicked: root.quietDemo = checked }
+            DemoTile { objectName: "soundTile"; wide: true; x: quickPage.span2 + quickPage.gap; width: quickPage.span2; height: quickPage.cell; title: "Sound"; subtitle: checked ? "Ring" : "Silent"; symbol: checked ? "sound" : "sound-off"; checked: root.soundDemo; onClicked: root.soundDemo = checked }
+        }
+        // Circles flanking the two tall sliders.
+        CcRow {
+            row: 4; y: 52 + quickPage.cell * 4 + quickPage.gap * 4; height: quickPage.span2
+            DemoTile { objectName: "dataTile"; width: quickPage.cell; height: quickPage.cell; title: "Mobile data"; symbol: "signal"; checked: root.dataDemo; onClicked: root.dataDemo = checked }
+            DemoTile { objectName: "rotationTile"; y: quickPage.cell + quickPage.gap; width: quickPage.cell; height: quickPage.cell; title: "Rotation lock"; symbol: "lock"; checked: root.rotationDemo; onClicked: root.rotationDemo = checked }
+            TallSlider {
+                objectName: "volumeSlider"
+                x: quickPage.cell + quickPage.gap; width: quickPage.cell; height: parent.height
+                symbol: root.volumeDemo > 0 ? "sound" : "sound-off"
+                from: 0; to: 1; value: root.volumeDemo
+                onMoved: root.volumeDemo = value
+                Accessible.name: "Demo volume"
+            }
+            TallSlider {
+                id: brightnessControl
+                objectName: "brightnessSlider"
+                x: quickPage.span2 + quickPage.gap; width: quickPage.cell; height: parent.height
+                symbol: "sun"
+                from: 0; to: 1; value: root.brightnessDemo
+                onMoved: root.brightnessDemo = value
+                Accessible.name: "Demo brightness"
+                Accessible.description: "Memory-only value; does not change display brightness"
+            }
+            DemoTile { objectName: "eyeTile"; x: parent.width - width; width: quickPage.cell; height: quickPage.cell; title: "Eye comfort"; symbol: "visible"; checked: root.eyeDemo; onClicked: root.eyeDemo = checked }
+            DemoTile { objectName: "saverTile"; x: parent.width - width; y: quickPage.cell + quickPage.gap; width: quickPage.cell; height: quickPage.cell; title: "Battery saver"; symbol: "battery"; checked: root.saverDemo; onClicked: root.saverDemo = checked }
+        }
+        CcRow {
+            row: 5; y: 52 + quickPage.cell * 6 + quickPage.gap * 6; height: quickPage.cell
+            DemoTile { objectName: "flashTile"; wide: true; width: quickPage.span2; height: quickPage.cell; title: "Flashlight"; symbol: "flash"; checked: root.flashDemo; onClicked: root.flashDemo = checked }
+            DemoTile {
+                objectName: "quickSettingsButton"; wide: true
+                x: quickPage.span2 + quickPage.gap; width: quickPage.span2; height: quickPage.cell
+                title: "Settings"; subtitle: "Open"; symbol: "settings"; demoToggle: false
+                Accessible.name: "Open Settings"
+                onClicked: root.openPage("settings")
+            }
+        }
+        CcRow {
+            row: 6; y: 52 + quickPage.cell * 7 + quickPage.gap * 7; height: 20
+            Copy { id: quickFoot; width: parent.width; horizontalAlignment: Text.AlignHCenter; text: "Preview controls · memory-only, no hardware changes."; color: "#80ffffff"; font.pixelSize: 11 }
+        }
+        // Page dots on the right edge (one page for now).
+        Column {
+            x: parent.width + 5; y: 52 + quickPage.cell * 3; spacing: 6
+            opacity: root.ccRow(3)
+            Repeater { model: 2; Rectangle { required property int index; width: 5; height: 5; radius: 2.5; color: index === 0 ? "#ffffff" : "#66ffffff" } }
+        }
+    }
+
+    AppCard {
+        id: settingsSurface
+        objectName: "settingsPage"
+        name: "settings"
+        ScrollView {
+            id: settingsPage
+            x: 24; y: 92; width: parent.width - 48; height: 572
+            clip: true
+            contentWidth: availableWidth
+            Column {
+                width: settingsPage.availableWidth; spacing: 14
+                Copy { text: "Settings"; font.pixelSize: 32; font.weight: Font.Medium }
+                Copy { width: parent.width; text: "Customize this shell. Preferences last for this session only."; color: root.muted; font.pixelSize: 14 }
+                Copy { text: "Display & accessibility"; color: root.muted; font.pixelSize: 13 }
+                Action {
+                    objectName: "motionButton"
+                    width: parent.width; checkable: true; checked: root.reducedMotion
+                    text: "Reduced motion: " + (checked ? "on" : "off")
+                    onClicked: root.reducedMotion = checked
+                    Accessible.description: "Immediately settles page, panel and control motion. Off by default; session-only preference."
+                }
+                Action {
+                    objectName: "textSizeButton"
+                    width: parent.width; checkable: true; checked: root.largeText
+                    text: "Larger text: " + (checked ? "on" : "off")
+                    onClicked: root.largeText = checked
+                }
+                Copy { text: "Personalization"; color: root.muted; font.pixelSize: 13 }
+                RowLayout {
+                    width: parent.width; spacing: 12
+                    Action { objectName: "cyanButton"; text: "Cyan"; Layout.fillWidth: true; onClicked: root.accent = "#86dfed" }
+                    Action { objectName: "whiteButton"; text: "White"; Layout.fillWidth: true; onClicked: root.accent = "#f4f6f7" }
+                }
+                Row {
+                    spacing: 8
+                    Rectangle { width: 18; height: 18; radius: 9; color: root.accent; border.color: "#63778b" }
+                    Copy { text: "Active color: " + (root.accent.toString() === "#86dfed" ? "Cyan" : "White"); color: root.muted; font.pixelSize: 13 }
+                }
+                Action { objectName: "lockButton"; width: parent.width; text: "Show demo lock screen"; symbol: "lock"; onClicked: root.demoLock() }
+                Action { objectName: "settingsAboutButton"; width: parent.width; text: "About okemOS"; symbol: "info"; onClicked: root.openPage("about") }
+                Copy { width: parent.width; text: "Keyboard: Tab to focus, Enter or Space to activate. Swipe up from the bottom edge for home, right from the left edge for back, down from the top for controls. The status icons (top left) open controls. Escape goes back; Alt+Home goes home; Ctrl+K opens controls; Ctrl+L shows demo lock."; color: root.muted; font.pixelSize: 13 }
+            }
+        }
+    }
+
+    AppCard {
+        id: aboutSurface
+        objectName: "aboutPage"
+        name: "about"
+        ScrollView {
+            id: aboutPage
+            x: 24; y: 92; width: parent.width - 48; height: 572
+            clip: true; contentWidth: availableWidth
+            Column {
+                width: aboutPage.availableWidth; spacing: 24
+                Copy { text: "okemOS"; font.pixelSize: 44; font.weight: Font.Medium }
+                Copy { text: "Native shell prototype\nVersion 0.1.0"; color: root.muted; font.pixelSize: 16; lineHeight: 1.5 }
+                Rectangle { width: parent.width; height: 1; color: "#d8e0e8" }
+                Copy {
+                    objectName: "wallpaperCredit"
+                    width: parent.width; color: root.muted; lineHeight: 1.5
+                    text: root.customWallpaper
+                          ? "Home wallpaper: your own image (" + decodeURIComponent(root.wallpaperSource.toString().split("/").pop()) + "), read from disk at runtime. It is not bundled with okemOS."
+                          : "Home wallpaper: \u201cVertr\u00e4umtes anime girl\u201d by Sandra H\u00f6fer, CC BY-SA 3.0, via Wikimedia Commons (cropped and dimmed at display time)."
+                }
+                Copy { width: parent.width; text: "App and system glyphs from the Adwaita icon theme (CC BY-SA 3.0 / LGPL-3.0)."; color: root.muted; lineHeight: 1.5 }
+                Copy { width: parent.width; text: "Original blue-mist mountain lock screen. Stacked live time interprets a visual reference, not a pixel copy. No Xiaomi branding or proprietary assets."; color: root.muted; lineHeight: 1.5 }
+                Copy { width: parent.width; text: "Built with Qt 6 + Qt Quick.\nDesigned on a 360 × 760 logical grid, scalable to 1080 × 2280."; lineHeight: 1.5 }
+                Copy { width: parent.width; text: "This application is not a compositor, a secure lockscreen or a finished operating system. It runs inside a host window."; color: root.muted; lineHeight: 1.5 }
+                Copy { width: parent.width; text: "No hardware controls, telemetry, networking services or persistent personal data. Time comes from the host's local clock."; color: root.muted; lineHeight: 1.5 }
+                Action { width: parent.width; text: "Back to home"; symbol: "home"; onClicked: root.goHome() }
+            }
+        }
+    }
+
+    AppCard {
+        id: notesSurface
+        objectName: "notesPage"
+        name: "notes"
+        Column {
+            id: notesPage
+            x: 24; y: 92; width: parent.width - 48; spacing: 20
+            Copy { text: "Notes"; font.pixelSize: 32; font.weight: Font.Medium }
+            Copy { width: parent.width; text: "Editable scratchpad. Nothing is saved to disk."; color: root.muted; font.pixelSize: 14 }
+            ScrollView {
+                width: parent.width; height: 350; clip: true
+                TextArea {
+                    objectName: "noteEditor"
+                    text: root.note
+                    onTextChanged: root.note = text
+                    wrapMode: TextEdit.Wrap
+                    color: root.foreground; selectionColor: root.accent; selectedTextColor: root.backgroundColor
+                    font.family: root.typeface; font.pixelSize: root.bodySize; padding: 16
+                    Accessible.name: "Session scratchpad"
+                    background: Rectangle { color: root.panelColor; radius: 20; border.color: parent.activeFocus ? root.blue : "#d8e0e8" }
+                }
+            }
+        }
+    }
+
+    AppCard {
+        id: clockSurface
+        objectName: "clockPage"
+        name: "clock"
+        Column {
+            id: clockPage
+            x: 24; y: 92; width: parent.width - 48; spacing: 24
+            Copy { text: "Clock"; font.pixelSize: 32; font.weight: Font.Medium }
+            Copy { text: root.timeText; font.pixelSize: 76; font.weight: Font.Light; font.letterSpacing: -4 }
+            Rectangle { width: 48; height: 3; color: root.accent }
+            Copy { text: root.dateText; font.pixelSize: 18 }
+            Copy { width: parent.width; text: "Live local time from the host. No alarms or background services."; color: root.muted; font.pixelSize: 14 }
+        }
+    }
+
+    AppCard {
+        id: terminalSurface
+        objectName: "terminalPage"
+        name: "terminal"; surfaceColor: "#1d1d20"
+        Copy {
+            y: 32; width: root.width; height: 44
+            text: "Terminal"; color: "#ffffff"; font.pixelSize: 15; font.weight: Font.Bold
+            horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+        }
+        // Real shell via qmltermwidget, started the first time the app opens.
+        // Edge margins leave the back and home gesture strips uncovered.
+        Loader {
+            id: terminalLoader
+            objectName: "terminalLoader"
+            x: 22; y: 80; width: root.width - 44; height: root.height - 80 - 48
+            active: false
+            source: "TerminalView.qml"
+            onLoaded: if (root.page === "terminal") forceActiveFocus()
+        }
+        Connections {
+            target: terminalLoader.item
+            ignoreUnknownSignals: true
+            // `exit` closes the app; the next launch starts a fresh shell.
+            function onFinished() {
+                Qt.callLater(() => { terminalLoader.active = false })
+                if (root.page === "terminal") root.goHome()
+            }
+        }
+        Column {
+            objectName: "terminalFallback"
+            x: 24; y: 120; width: root.width - 48; spacing: 14
+            visible: terminalLoader.status === Loader.Error || !root.allowTerminal
+            Copy { text: "Terminal unavailable"; color: "#ffffff"; font.pixelSize: 22; font.weight: Font.Medium }
+            Copy {
+                width: parent.width; color: "#c0c4cc"; font.pixelSize: 14
+                text: root.allowTerminal ? "The qmltermwidget QML module is not installed. Install it, then restart okemOS:"
+                                         : "Terminal sessions are turned off for this session."
+            }
+            Rectangle {
+                visible: root.allowTerminal
+                width: parent.width; height: 44; radius: 10; color: "#2c2c32"
+                Text { anchors.centerIn: parent; text: "sudo pacman -S qmltermwidget"; color: "#8ff0a4"; font.family: "Monospace"; font.pixelSize: 13 }
+            }
+        }
+    }
+    function startTerminal() {
+        if (page !== "terminal" || !allowTerminal) return
+        terminalLoader.active = true
+        terminalLoader.forceActiveFocus()
+    }
+
+    // Home indicator pill (visual only; the bottom gesture strip below owns input).
+    Rectangle {
+        id: homePill
+        objectName: "homePill"
+        z: 5
+        visible: !root.locked && opacity > 0.01
+        opacity: (1 - root.lockOpacity) * (1 - quickMotion.visibility * 0.6) * (homeTap.pressed ? 1 : 0.85)
+        x: (parent.width - width) / 2
+        y: parent.height - 9 - Math.min(12, root.gesture === "home" ? root.gestureDistance * 0.05 : 0)
+        width: (96 + (root.gesture === "home" ? 20 * root.gestureReveal : 0)) * (1 + 0.12 * root.searchGlow); height: 4; radius: 2
+        color: root.chromeInk
+    }
+    // Back indicator (visual only, takes no input), ColorOS/Meizu style: a
+    // translucent bulge grown out of the edge the swipe started from, centred on
+    // the finger's height, with a chevron riding its crest. The bulge deepens
+    // with the rubber-banded gesture distance, swells and darkens when the swipe
+    // passes the commit threshold, and springs back into the edge on release.
+    Item {
+        id: backIndicator
+        objectName: "backIndicator"
+        z: 6
+        width: 56; height: 240
+        readonly property bool live: root.gesture === "back"
+        // Rubber-banded reveal: fast at first, saturating at ~1.
+        readonly property real target: live ? 1 - Math.exp(-Math.max(0, root.gestureDistance) / 70) : 0
+        readonly property bool armed: live && root.gestureDistance >= root.backCommitDistance
+        readonly property alias pull: pullSpring.value
+        readonly property alias arm: armSpring.value
+        readonly property int side: root.gestureSide
+        // How far the bulge's crest stands out from the edge.
+        readonly property real depth: Math.max(0, pull) * 34 + arm * 8
+        onTargetChanged: {
+            if (root.gesture === "back") pullSpring.jump(target)
+            else pullSpring.go(0, null, 0.3, 1)
+        }
+        onArmedChanged: armSpring.go(armed ? 1 : 0, null, 0.32, 0.5)
+        Spring { id: pullSpring; precision: 0.002 }
+        Spring { id: armSpring; precision: 0.002 }
+        // Flush with the starting edge; the right edge mirrors the drawing.
+        x: side > 0 ? 0 : root.width - width
+        y: Math.max(48 - height / 2, Math.min(root.height - 60 - height / 2, root.gestureY - height / 2))
+        visible: pull > 0.002
+        opacity: Math.min(1, Math.max(0, pull) * 2)
+        Item {
+            anchors.fill: parent
+            transform: Scale { origin.x: backIndicator.width / 2; xScale: backIndicator.side < 0 ? -1 : 1 }
+            Shape {
+                anchors.fill: parent
+                preferredRendererType: Shape.CurveRenderer
+                ShapePath {
+                    strokeWidth: -1
+                    fillColor: Qt.rgba(0.04, 0.04, 0.06, 0.5 + 0.22 * backIndicator.arm)
+                    // A smooth bell: flat into the edge at both ends, round crest.
+                    startX: 0; startY: 0
+                    PathCubic {
+                        x: backIndicator.depth; y: backIndicator.height / 2
+                        control1X: 0; control1Y: backIndicator.height * 0.28
+                        control2X: backIndicator.depth; control2Y: backIndicator.height * 0.3
+                    }
+                    PathCubic {
+                        x: 0; y: backIndicator.height
+                        control1X: backIndicator.depth; control1Y: backIndicator.height * 0.7
+                        control2X: 0; control2Y: backIndicator.height * 0.72
+                    }
+                    PathLine { x: 0; y: 0 }
+                }
+            }
+            SignalIcon {
+                width: 18; height: 18
+                // Rides just inside the crest.
+                x: Math.max(1, backIndicator.depth * 0.5 - width / 2 + 1)
+                y: (backIndicator.height - height) / 2
+                symbol: "back"; ink: "#ffffff"
+                opacity: Math.max(0, Math.min(1, (backIndicator.pull - 0.25) / 0.45))
+                scale: 0.75 + 0.25 * Math.max(0, backIndicator.pull) + 0.15 * backIndicator.arm
+            }
+        }
+    }
+    // Edge gestures. The strips sit *beneath* page content (z 0): pages are
+    // plain items that do not accept presses, so input falls through to a strip
+    // unless a real control is under the finger, which keeps taps working.
+    component EdgeSwipe: Item {
+        id: edge
+        required property string kind
+        // +1: distance grows with x/y; -1: grows against it.
+        property int sign: 1
+        property bool horizontal: false
+        property real commitDistance: 110
+        property var samples: []
+        z: 0
+        DragHandler {
+            id: swipe
+            target: null
+            xAxis.enabled: edge.horizontal
+            yAxis.enabled: !edge.horizontal
+            enabled: root.gestureAllowed(edge.kind) || active
+            onActiveChanged: {
+                if (active) {
+                    edge.samples = []
+                    if (edge.kind === "back" && root.gestureAllowed("back")) {
+                        root.gestureSide = edge.sign
+                        root.gestureY = root.mapFromItem(null, centroid.scenePressPosition).y
+                    }
+                    root.beginGesture(edge.kind); return
+                }
+                if (root.gesture !== edge.kind) return
+                const d = root.gestureDistance
+                const v = root.releaseVelocity(edge.samples)
+                // Physics decides: project where the release momentum would
+                // carry the page (iOS-style ~0.2 s of travel). Commit if it
+                // lands past the threshold; a finger moving back cancels.
+                const projected = d + v * 0.2
+                if (v > -250 && (projected > edge.commitDistance || (d > 24 && v > 500)))
+                    root.commitGesture(v, root.releaseVelocity(edge.samples, "x"))
+                else root.cancelGesture(v)
+            }
+            onCentroidChanged: {
+                if (!active || root.gesture !== edge.kind) return
+                const now = root.mapFromItem(null, centroid.scenePosition)
+                const start = root.mapFromItem(null, centroid.scenePressPosition)
+                const raw = (edge.horizontal ? now.x - start.x : now.y - start.y) * edge.sign
+                // Follows 1:1 forward; resists past the start like a rubber band.
+                root.gestureDistance = raw >= 0 ? raw : raw * 0.15
+                const side = edge.horizontal ? 0 : now.x - start.x
+                if (edge.kind === "home") root.gestureDx = side
+                if (edge.kind === "back") root.gestureY = now.y
+                edge.samples = edge.samples.concat([{ t: Date.now(), d: raw, x: side }]).slice(-8)
+            }
+        }
+    }
+    // z -1: below every page (home is also z 0 and declared earlier), and the
+    // wallpaper above it takes no input, so presses fall through to strips.
+    Item {
+        id: gestureLayer
+        anchors.fill: parent
+        z: -1
+        // Swipe up anywhere on the open control center to dismiss it.
+        EdgeSwipe { objectName: "dismissSurface"; kind: "dismiss"; sign: -1; anchors.fill: parent; commitDistance: 90 }
+        // Top edge: the left part (status icons) pulls the control center, the
+        // rest pulls the notification cover sheet down over the page.
+        EdgeSwipe { objectName: "pullEdge"; kind: "pull"; x: 0; y: 0; width: parent.width * 0.4; height: 48; commitDistance: 90 }
+        EdgeSwipe { objectName: "notifyEdge"; kind: "notify"; x: parent.width * 0.4; y: 0; width: parent.width * 0.6; height: 48; commitDistance: 140 }
+        // Back works from either side edge (swipe inward), like Android/ColorOS.
+        EdgeSwipe { objectName: "backEdge"; kind: "back"; horizontal: true; x: 0; y: 60; width: 22; height: parent.height - 108; commitDistance: root.backCommitDistance }
+        EdgeSwipe { objectName: "backEdgeRight"; kind: "back"; sign: -1; horizontal: true; x: parent.width - 22; y: 60; width: 22; height: parent.height - 108; commitDistance: root.backCommitDistance }
+        EdgeSwipe {
+            id: homeEdge
+            objectName: "homeButton"
+            kind: "home"; sign: -1
+            x: 0; y: parent.height - 48; width: parent.width; height: 48
+            visible: !root.locked
+            Accessible.role: Accessible.Button
+            Accessible.name: "Home"
+            Accessible.description: "Tap or swipe up from the bottom edge to go home"
+            Accessible.onPressAction: root.goHome()
+            TapHandler { id: homeTap; objectName: "homeTap"; longPressThreshold: 0.45; onTapped: root.goHome(); onLongPressed: root.startCircleSearch() }
+        }
+    }
+    // Swipe surface sits beneath the lock content (which never moves under the
+    // handler) and measures in shell coordinates, so window scaling is irrelevant.
+    Item {
+        id: unlockSurface
+        property var samples: []
+        anchors.fill: parent
+        z: 0
+        DragHandler {
+            id: unlockDrag
+            target: null
+            xAxis.enabled: false
+            enabled: root.locked && !appearance.visible
+            onActiveChanged: {
+                if (active) {
+                    lockSpring.stop(); unlockSurface.samples = []
+                    root.homeOrigin = Qt.point(root.width / 2, root.height / 2)
+                    root.arrivalPrepare("home"); return
+                }
+                if (!root.locked) return
+                const v = root.releaseVelocity(unlockSurface.samples)
+                const flick = root.lockDrag < -32 && v < -500
+                if (root.lockDrag < -70 || flick) root.commitUnlock(v)
+                else root.cancelUnlock(v)
+            }
+            onCentroidChanged: {
+                if (!active) return
+                const now = unlockSurface.mapFromItem(null, centroid.scenePosition)
+                const start = unlockSurface.mapFromItem(null, centroid.scenePressPosition)
+                const dy = now.y - start.y
+                // Downward pulls rubber-band; upward follows the finger 1:1.
+                root.lockDrag = dy < 0 ? dy : dy * 0.15
+                unlockSurface.samples = unlockSurface.samples.concat([{ t: Date.now(), d: dy }]).slice(-8)
+            }
+        }
+    }
+    // ---- Circle to search overlay ------------------------------------------
+    Item {
+        id: circleSearch
+        objectName: "circleSearch"
+        anchors.fill: parent
+        z: 30
+        visible: root.searchMode !== "" && (root.searchMode !== "closing" || searchIn.value > 0.01)
+        Spring { id: searchIn; precision: 0.002; onRested: if (target === 0) { root.searchMode = ""; searchShot.source = "" } }
+        Spring { id: sheetSpring; precision: 0.001 }
+        Spring { id: selectPop; precision: 0.001 }
+        // If the selection would sit under the sheet, the frozen screen rides
+        // up with the sheet's spring so the selection stays in view.
+        readonly property real sheetTop: height - sheet.height - 10
+        readonly property real lift: Math.max(0, root.searchRect.y + root.searchRect.height + 16 - sheetTop) * sheetSpring.value
+        Rectangle { anchors.fill: parent; color: "#000000"; opacity: searchIn.value }
+        Item {
+        id: frozenLayer
+        anchors.fill: parent
+        transform: Translate { y: -circleSearch.lift }
+        Image {
+            id: searchShot
+            objectName: "searchShot"
+            width: root.width; height: root.height
+            transformOrigin: Item.Center
+            scale: 1 - 0.03 * searchIn.value
+            smooth: true
+        }
+        Rectangle { anchors.fill: parent; color: "#000000"; opacity: 0.18 * searchIn.value; visible: root.searchMode !== "result" }
+        // Selection: everything outside it dims, the selection pops slightly.
+        Item {
+            anchors.fill: parent
+            visible: root.searchMode === "result" || (root.searchMode === "closing" && root.searchRect.width > 0)
+            opacity: searchIn.value
+            readonly property rect r: root.searchRect
+            readonly property color veil: "#8c000000"
+            Rectangle { x: 0; y: -root.height; width: parent.width; height: parent.r.y + root.height; color: parent.veil }
+            Rectangle { x: 0; y: parent.r.y + parent.r.height; width: parent.width; height: parent.height - y; color: parent.veil }
+            Rectangle { x: 0; y: parent.r.y; width: parent.r.x; height: parent.r.height; color: parent.veil }
+            Rectangle { x: parent.r.x + parent.r.width; y: parent.r.y; width: parent.width - x; height: parent.r.height; color: parent.veil }
+            Rectangle {
+                objectName: "searchSelection"
+                x: parent.r.x; y: parent.r.y; width: parent.r.width; height: parent.r.height
+                radius: 18; color: "transparent"
+                border.width: 2.5; border.color: "#ffffff"
+                scale: 0.94 + 0.06 * selectPop.value
+                Rectangle { anchors.fill: parent; anchors.margins: -5; radius: 22; color: "transparent"; border.width: 3; border.color: root.accent; opacity: 0.45 }
+            }
+        }
+        // Soft glowing frame around the display while drawing.
+        Rectangle {
+            anchors.fill: parent; anchors.margins: 3
+            radius: 44; color: "transparent"
+            border.width: 3; border.color: root.accent
+            opacity: (root.searchMode === "draw" ? 0.85 : 0.25) * searchIn.value
+            Rectangle { anchors.fill: parent; anchors.margins: 4; radius: 40; color: "transparent"; border.width: 6; border.color: root.accent; opacity: 0.3 }
+        }
+        Text {
+            visible: root.searchMode === "draw"
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: 64 + 12 * (1 - searchIn.value)
+            opacity: searchIn.value
+            text: "Circle or scribble to search"
+            color: "#ffffff"; style: Text.Raised; styleColor: "#66000000"
+            font.family: root.typeface; font.pixelSize: 15; font.weight: Font.DemiBold
+        }
+        }
+        // The stroke, drawn as the finger moves.
+        Canvas {
+            id: strokeCanvas
+            anchors.fill: parent
+            opacity: root.searchMode === "draw" ? 1 : Math.max(0, 1 - selectPop.value * 1.6)
+            onPaint: {
+                const ctx = getContext("2d")
+                ctx.clearRect(0, 0, width, height)
+                const pts = root.searchStroke
+                if (pts.length < 2) return
+                ctx.lineCap = "round"; ctx.lineJoin = "round"
+                for (const pass of [{ w: 14, c: Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.35) }, { w: 5, c: "#ffffff" }]) {
+                    ctx.beginPath(); ctx.lineWidth = pass.w; ctx.strokeStyle = pass.c
+                    ctx.moveTo(pts[0].x, pts[0].y)
+                    for (let i = 1; i < pts.length; ++i) ctx.lineTo(pts[i].x, pts[i].y)
+                    ctx.stroke()
+                }
+            }
+        }
+        MouseArea {
+            objectName: "searchSurface"
+            anchors.fill: parent
+            enabled: root.searchMode === "draw" || root.searchMode === "result"
+            onPressed: mouse => {
+                if (root.searchMode === "result") return
+                root.searchStroke = [Qt.point(mouse.x, mouse.y)]
+            }
+            onPositionChanged: mouse => {
+                if (root.searchMode !== "draw") return
+                root.searchStroke = root.searchStroke.concat([Qt.point(mouse.x, mouse.y)])
+                strokeCanvas.requestPaint()
+            }
+            onReleased: mouse => {
+                if (root.searchMode === "draw") root.finishStroke()
+                else if (mouse.y < sheet.y) root.endCircleSearch()
+            }
+        }
+        // Result sheet.
+        Rectangle {
+            id: sheet
+            objectName: "searchSheet"
+            x: 10; width: parent.width - 20
+            height: Math.min(parent.height * 0.44, 380)
+            y: parent.height - (height + 10) * sheetSpring.value
+            visible: sheetSpring.value > 0.005
+            radius: 32
+            color: "#d91c1f26"
+            border.width: 1; border.color: "#26ffffff"
+            Frost { anchors.fill: parent; z: -1; radius: parent.radius; backdrop: searchShot; tint: "#331c1f26" }
+            MouseArea { anchors.fill: parent }   // swallow taps on the sheet
+            Rectangle { anchors.horizontalCenter: parent.horizontalCenter; y: 8; width: 36; height: 4; radius: 2; color: "#55ffffff" }
+            Row {
+                x: 16; y: 22; spacing: 12
+                // Preview of the circled area.
+                Rectangle {
+                    width: 72; height: 72; radius: 14; clip: true; color: "#20ffffff"
+                    readonly property real k: Math.min(width / Math.max(1, root.searchRect.width), height / Math.max(1, root.searchRect.height))
+                    Image {
+                        source: searchShot.source
+                        width: root.width * parent.k; height: root.height * parent.k
+                        x: (parent.width - root.searchRect.width * parent.k) / 2 - root.searchRect.x * parent.k
+                        y: (parent.height - root.searchRect.height * parent.k) / 2 - root.searchRect.y * parent.k
+                        smooth: true
+                    }
+                }
+                Column {
+                    spacing: 8; width: sheet.width - 32 - 84
+                    Text { text: "Search this"; color: "#ffffff"; font.family: root.typeface; font.pixelSize: 17; font.weight: Font.DemiBold }
+                    TextField {
+                        id: searchQuery
+                        objectName: "searchQuery"
+                        width: parent.width; height: 38
+                        placeholderText: "Search apps and notes"
+                        color: "#ffffff"; placeholderTextColor: "#99ffffff"
+                        font.family: root.typeface; font.pixelSize: 14
+                        leftPadding: 14
+                        background: Rectangle { radius: 19; color: "#26ffffff"; border.width: searchQuery.activeFocus ? 1.5 : 0; border.color: root.accent }
+                    }
+                }
+            }
+            ListView {
+                id: searchList
+                objectName: "searchResults"
+                x: 8; y: 110; width: sheet.width - 16; height: sheet.height - y - 34
+                clip: true; spacing: 2
+                model: root.searchMode === "" ? [] : root.searchResults(searchQuery.text)
+                delegate: ItemDelegate {
+                    id: result
+                    required property var modelData
+                    objectName: "searchResult_" + modelData.app
+                    width: searchList.width; height: 52
+                    background: Rectangle { radius: 14; color: result.down ? "#30ffffff" : result.hovered ? "#18ffffff" : "transparent" }
+                    contentItem: Row {
+                        spacing: 12
+                        AppIcon { y: 4; size: 36; app: result.modelData.app }
+                        Column {
+                            anchors.verticalCenter: parent.verticalCenter
+                            Text { text: result.modelData.title; color: "#ffffff"; font.family: root.typeface; font.pixelSize: 15 }
+                            Text { text: result.modelData.detail; color: "#a6ffffff"; font.family: root.typeface; font.pixelSize: 12; elide: Text.ElideRight; width: searchList.width - 80 }
+                        }
+                    }
+                    onClicked: {
+                        const app = result.modelData.app
+                        root.endCircleSearch()
+                        if (root.page === "home") root.openPage(app, root.iconPoint(app))
+                        else if (root.page !== app) root.openPage(app)
+                    }
+                }
+            }
+            Text {
+                anchors.horizontalCenter: parent.horizontalCenter; y: sheet.height - 26
+                text: "On-device search · no web results"
+                color: "#80ffffff"; font.family: root.typeface; font.pixelSize: 11
+            }
+        }
+    }
+    onPageChanged: {
+        ccSettle()
+        if (page !== "lock") { coverReturn = ""; notesExpanded = false }
+        // Do not leave keyboard input attached to retained, exiting content.
+        root.forceActiveFocus()
+        if (page !== "lock" && appearance.visible) appearance.close()
+        if (page === "terminal") Qt.callLater(startTerminal)
+    }
+}

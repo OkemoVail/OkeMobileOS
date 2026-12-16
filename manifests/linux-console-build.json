@@ -1,0 +1,91 @@
+{
+  "schema_version": 1,
+  "date": "2026-12-15",
+  "status": "experimental-host-build-succeeded-not-hardware-approved",
+  "hardware_approved": false,
+  "boot_tested": false,
+  "source": {
+    "path": "sources/linux-sm8150",
+    "commit": "8e126dbc4044ef2cec3ebe5754ddb05faa554af6",
+    "repository": "https://gitlab.nura.eco/soc/qualcomm-sm8150/linux.git",
+    "modified": false,
+    "package_patches_applied": false
+  },
+  "configuration": {
+    "base": "arch/arm64/configs/defconfig",
+    "fragment": "configs/linux-console-experimental.config",
+    "fragment_sha256": "9d9e9898769f1a119bf1f200291fdf14ead2c786f198ab9e2e61b807dae4f21c",
+    "resolved_sha256": "f5c95e7d0f6597a908f7f59c9bfc6c436fa377b1a85d51d8d8d6982271475aaa",
+    "audit_sha256": "1fe614fdb07769849428be09ab12fc2454ece8abdb67d448281e0d82384dfb48",
+    "audit_status": "passed",
+    "resolved": "build/linux-sm8150/console/.config",
+    "audit": "build/linux-sm8150/console/config-audit.json",
+    "baseline_m_drivers_disabled_before_modules_n": true,
+    "unrelated_architectures_pruned": true,
+    "block_retained": true,
+    "usb_core_retained_for_tcpm": true,
+    "scsi_mod_hidden_symbol_exception": "Defaults y with BLOCK=y and SCSI=n; actual scsi_mod.o is gated by CONFIG_SCSI in drivers/scsi/Makefile:22.",
+    "initramfs_support": true,
+    "embedded_initramfs": false,
+    "embedded_initramfs_field_means": "No external/custom userspace archive embedded; Linux-generated default CPIO is present.",
+    "kernel_default_cpio": "usr/default_cpio_list: /dev, character /dev/console 5:1, /root; no init or shell",
+    "initramfs_source": ""
+  },
+  "command": "bash scripts/build-linux-console.sh",
+  "script_sha256": "6136088bdfbfd890c67a050279ba4d65193bba73343f9da5c7ff928cae103b19",
+  "compiler": {
+    "target": "AArch64",
+    "arch": "arm64",
+    "llvm": "1",
+    "clang": "/usr/bin/clang",
+    "clang_version": "23.1.5",
+    "linker": "/usr/bin/ld.lld",
+    "linker_version": "23.1.5",
+    "local_bc": "build/linux-sm8150/host-tools/local/bin/bc",
+    "hermetic": false
+  },
+  "limits": {
+    "jobs": 4,
+    "compile_timeout_seconds": 900,
+    "configuration_timeout_seconds_each": 120,
+    "kill_grace_seconds": 10
+  },
+  "observed_build": {
+    "exit_code": 0,
+    "compile_start_utc": "2026-12-15T14:08:42Z",
+    "compile_end_utc": "2026-12-15T14:08:50Z",
+    "elapsed_seconds": 8,
+    "incremental": true,
+    "targets": ["Image", "qcom/sm8150-google-flame.dtb"],
+    "log": "build/linux-sm8150/console/build.log",
+    "console_logical_bytes": 1328218440,
+    "vmlinux_elf": "ELF64, little endian, DYN, AArch64",
+    "tracked_source_clean_after_build": true,
+    "notes": "Final incremental relink removes baseline DWC2 host/dual-role controller missed by the USB_*HCD family regex. Intermediate full target compilation succeeded but script bookkeeping failed due to concurrent script edits; final unchanged script exited 0."
+  },
+  "artifacts": [
+    {"path": "build/linux-sm8150/console/.config", "bytes": 148229, "sha256": "f5c95e7d0f6597a908f7f59c9bfc6c436fa377b1a85d51d8d8d6982271475aaa"},
+    {"path": "build/linux-sm8150/console/arch/arm64/boot/Image", "bytes": 17393672, "sha256": "c355654c0184e452e37733973c24d5f36d703dc97fd193b65a72d53ccf48389a"},
+    {"path": "build/linux-sm8150/console/arch/arm64/boot/dts/qcom/sm8150-google-flame.dtb", "bytes": 109042, "sha256": "afa58f38778bb80a0611e45c8714bf2710038cebf18ee79a7ccd26da172d0573"},
+    {"path": "build/linux-sm8150/console/vmlinux", "bytes": 164013872, "sha256": "b9070a2fc88678d55022a18082a201c25d45868394b4ca807043092a9e9e328e"}
+  ],
+  "unresolved": [
+    "No kernel boot, interactive console, framebuffer handoff or physical memory placement test.",
+    "Gadget-only DWC3 omits drd.o/role-switch provider; PM8150b TCPM may defer or fail probe through unchanged dual-role connector graph.",
+    "Legacy g_serial can claim UDC; configfs ACM capability does not imply concurrent binding or userspace setup.",
+    "Kernel alone has no demonstrated init, shell or root filesystem; independent initramfs is neither read nor embedded.",
+    "Charger, fuel-gauge, regulator and Type-C/PD initialization alter PMIC hardware state; thermal retention is not charging/thermal safety proof.",
+    "Storage transport Kconfig checks are not a complete kernel-init or persistent-write audit; DT retains storage/peripheral nodes.",
+    "Baseline retains DEVMEM, firmware loader, autofs, ext4/FAT, pstore core without RAM/block backends, and DWARF debug information; these need further runtime/init surface review.",
+    "Android boot packaging, header/offset compatibility, verified recovery, attended return path and exact hardware authorization remain gates."
+  ],
+  "boundaries": {
+    "source_writes": false,
+    "firmware_download_or_embedding": false,
+    "privileged_commands": false,
+    "phone_adb_fastboot_usb_operations": false,
+    "drive_mount_partition_operations": false,
+    "passport_access": false,
+    "boot_image_created": false
+  }
+}

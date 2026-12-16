@@ -1,0 +1,90 @@
+{
+  "schema_version": 1,
+  "date": "2026-12-15",
+  "status": "host-only-analysis-no-approved-memory-layout",
+  "target": "google-flame-sm8150-aarch64",
+  "hardware_approved": false,
+  "boot_tested": false,
+  "google_abl_ram_acceptance_proven": false,
+  "effective_memory_placement_proven": false,
+  "unknown_representation": "Unknown address values are omitted, not null/zero/fabricated pins. All listed intervals are half-open. Source declarations are not handset observations.",
+  "documentation": "docs/boot-memory-analysis.md",
+  "source_pins": {
+    "linux": {"path": "sources/linux-sm8150", "commit": "8e126dbc4044ef2cec3ebe5754ddb05faa554af6", "head_rechecked": true},
+    "uboot": {"path": "sources/u-boot-audit", "commit": "0c42ac323aea8368b0624e405ded403351022df2", "head_rechecked": true},
+    "aosp": {"repository": "https://android.googlesource.com/platform/system/tools/mkbootimg", "commit": "d2bb0af5ba6d3198a3e99529c97eda1be0b5a093", "selected_files_retrieved_and_hash_rechecked": true, "header_sha256": "9adba595989e15b3343969cdc508df666e0c05d3b8a38aa362bd9945302c814e", "serializer_sha256": "37d84b3d162e0bc62e36c1f4e1c63c85ea0caa9f29be023eb2f8efe006ad948c"}
+  },
+  "native_images": [
+    {"variant": "console", "path": "build/linux-sm8150/console/arch/arm64/boot/Image", "file_bytes": 17393672, "sha256": "c355654c0184e452e37733973c24d5f36d703dc97fd193b65a72d53ccf48389a", "text_offset": 0, "image_size": 17956864, "flags": 10, "magic": "0x644d5241", "reserved_u64": [0, 0, 0], "pe_offset": 0, "effective_size_minus_file_bytes": 563192},
+    {"variant": "integrated", "path": "build/linux-sm8150/integrated/arch/arm64/boot/Image", "file_bytes": 17393672, "sha256": "0ee37e1ed78625b8fb336b91cbb188867c83d4cda517a39b7ce6ab3cebe5ada4", "text_offset": 0, "image_size": 17956864, "flags": 10, "magic": "0x644d5241", "reserved_u64": [0, 0, 0], "pe_offset": 0, "effective_size_minus_file_bytes": 563192}
+  ],
+  "image_measurement": {"method": "Read-only complete-file SHA256 and Python struct <IIQQQQQQII over first 64 bytes", "matches_existing_build_manifests_at_initial_measurement": true, "snapshot_not_future_build_pin": true, "final_artifact_freshness_comparison": "failed during concurrent build work; changed artifacts not investigated further", "must_revalidate_finished_artifacts": true, "flag_decode": {"endianness": "little", "kernel_page_bytes": 4096, "physical_placement_bit_3": true}, "minimum_image_reservation_not_total_runtime_ram": true},
+  "stock_container_fields": {"report": "artifacts/recovery/stock-boot-header.json", "header_version": 2, "header_size": 1660, "page_size": 4096, "kernel_address": "0x8000", "ramdisk_address": "0x1000000", "dtb_address": "0x1f00000", "tags_address": "0x100", "kernel_serialized_bytes": 20686849, "ramdisk_serialized_bytes": 12236313, "dtb_serialized_bytes": 1040576, "effective_abl_address_interpretation": "unknown", "stock_decompressed_image_header_measured": false},
+  "address_semantics": {
+    "android_v2_specification": "Physical load addresses; mkbootimg serializes base + component offset, no independent base field remains",
+    "android_source_refs": ["AOSP include/bootimg/bootimg.h:80-94,175-215", "AOSP mkbootimg.py:192-218"],
+    "arm64_image": "K = B + text_offset, B 2MiB aligned in usable RAM; reserve [K,K+image_size)",
+    "arm64_source_refs": ["Linux Documentation/arch/arm64/booting.rst:78-150", "Linux arch/arm64/kernel/head.S:57-70", "Linux arch/arm64/kernel/image.h:50-65"],
+    "uboot_configuration": {"text_base": "0x80080000", "linux_image_text_offset_base": "0x80000000", "source_derived_text_offset": "0x80000", "position_independent": true, "linux_kernel_image_header": true, "runtime_alignment_bytes_for_pie": 4096, "actual_target_binary_header_measured": false, "text_base_is_not_native_linux_entry_pin": true},
+    "uboot_source_refs": ["U-Boot board/qualcomm/sm8150-google-flame.config:5-6", "U-Boot arch/arm/cpu/armv8/linux-kernel-image-header-vars.h:48-83", "U-Boot arch/arm/cpu/armv8/start.S:61-104", "U-Boot arch/arm/mach-snapdragon/Kconfig:29-30"],
+    "flame_abl_relative_rebased_ignored_or_relocated_fields": "unresolved; neither AOSP semantics nor U-Boot PIE proves actual Google ABL transformation"
+  },
+  "excluded_effective_layouts": [
+    {"id": "literal-stock-native-entry", "effective_entry": "0x8000", "scope": "both measured native Images, not host serialization fields", "reasons": ["text_offset=0 means base is not 2MiB aligned", "effective span [0x8000,0x1128000) overlaps external ramdisk at 0x1000000"], "kernel_end_exclusive": "0x1128000", "maximum_overlap_from_ramdisk_start_bytes": 1212416},
+    {"id": "common-base-stock-layout", "scope": "same translation applied to all effective payload addresses", "reasons": ["translation preserves kernel/external-ramdisk overlap", "2MiB-aligned common base preserves native zero-offset misalignment"]},
+    {"id": "uboot-text-base-as-native-entry", "effective_entry": "0x80080000", "scope": "both measured native Images with text_offset=0", "reasons": ["not 2MiB aligned; U-Boot-generated text_offset=0x80000 is a different header"]}
+  ],
+  "raw_arithmetic_not_placement_proof": {"native_kernel_to_raw_dtb_gap_bytes": 14516224, "native_kernel_raw_dtb_overlap": false, "stock_serialized_kernel_end_exclusive": "0x13c2801", "stock_ramdisk_end_exclusive": "0x1bab619", "stock_serialized_intervals_overlap_if_literal": true, "stock_payload_format_or_decompression_not_inferred": true},
+  "dtb_snapshot": {"path": "build/linux-sm8150/integrated/arch/arm64/boot/dts/qcom/sm8150-google-flame.dtb", "bytes": 109042, "sha256": "afa58f38778bb80a0611e45c8714bf2710038cebf18ee79a7ccd26da172d0573", "console_and_integrated_manifest_hashes_match": true, "reserved_memory_reg_tuples_walked_read_only": true, "fdt_memreserve_entries": [], "empty_memreserve_does_not_cancel_reserved_memory_nodes": true, "memory_start_source_declaration": "0x80000000", "memory_size_source_placeholder": 0, "nonzero_bootloader_memory_fixup_required": true, "source_ref": "Linux arch/arm64/boot/dts/qcom/sm8150.dtsi:619-623"},
+  "reserved_memory": {
+    "evidence_level": "physical source declarations verified in built DTB, not live handset map",
+    "linux_dts_directory": "sources/linux-sm8150/arch/arm64/boot/dts/qcom",
+    "regions": [
+      {"name": "hyp", "start": "0x85700000", "size": "0x600000", "no_map": true, "source": "sm8150.dtsi:693-696"},
+      {"name": "xbl", "start": "0x85d00000", "size": "0x140000", "no_map": true, "source": "sm8150.dtsi:698-701"},
+      {"name": "aop", "start": "0x85f00000", "size": "0x20000", "no_map": true, "source": "sm8150.dtsi:703-706"},
+      {"name": "aop_cmd_db", "start": "0x85f20000", "size": "0x20000", "no_map": true, "source": "sm8150.dtsi:708-712"},
+      {"name": "smem", "start": "0x86000000", "size": "0x200000", "no_map": true, "source": "sm8150.dtsi:714-717"},
+      {"name": "tz", "start": "0x86200000", "size": "0x3f00000", "no_map": true, "source": "sm8150-google-flame.dts:225-228"},
+      {"name": "camera", "start": "0x8b700000", "size": "0x500000", "no_map": true, "source": "sm8150.dtsi:733-736"},
+      {"name": "wlan", "start": "0x8bc00000", "size": "0x180000", "no_map": true, "source": "sm8150.dtsi:738-741"},
+      {"name": "npu", "start": "0x8bd80000", "size": "0x80000", "no_map": true, "source": "sm8150.dtsi:743-746"},
+      {"name": "adsp", "start": "0x8be00000", "size": "0x1e00000", "no_map": true, "source": "sm8150-google-flame.dts:236-239"},
+      {"name": "mpss", "start": "0x8dc00000", "size": "0xb400000", "no_map": true, "source": "sm8150-google-flame.dts:241-244"},
+      {"name": "venus", "start": "0x99000000", "size": "0x500000", "no_map": true, "source": "sm8150-google-flame.dts:246-249"},
+      {"name": "cdsp", "start": "0x99500000", "size": "0x1400000", "no_map": true, "source": "sm8150-google-flame.dts:276-279"},
+      {"name": "ipa_fw", "start": "0x9a900000", "size": "0x10000", "no_map": true, "source": "sm8150-google-flame.dts:256-259"},
+      {"name": "ipa_gsi", "start": "0x9a910000", "size": "0x5000", "no_map": true, "source": "sm8150-google-flame.dts:261-264"},
+      {"name": "gpu", "start": "0x9a915000", "size": "0x2000", "no_map": true, "source": "sm8150-google-flame.dts:266-269"},
+      {"name": "spss", "start": "0x9aa00000", "size": "0x100000", "no_map": true, "source": "sm8150-google-flame.dts:271-274"},
+      {"name": "slpi", "start": "0x9ab00000", "size": "0x1800000", "no_map": true, "source": "sm8150-google-flame.dts:251-254"},
+      {"name": "framebuffer", "start": "0x9c400000", "size": "0x2400000", "no_map": true, "source": "sm8150-google-flame.dts:286-289"},
+      {"name": "qseecom", "start": "0x9e800000", "size": "0x1400000", "no_map": true, "source": "sm8150-google-flame.dts:281-284"},
+      {"name": "ramoops", "start": "0xa47ff000", "size": "0x400000", "no_map": false, "source": "sm8150-google-flame.dts:291-299"},
+      {"name": "faceauth_fw", "start": "0xa8800000", "size": "0x4000000", "no_map": true, "source": "sm8150-google-flame.dts:328-331"},
+      {"name": "rmtfs_lower_guard", "start": "0xf9800000", "size": "0x1000", "no_map": true, "source": "sm8150-google-flame.dts:304-307"},
+      {"name": "rmtfs", "start": "0xf9801000", "size": "0x200000", "no_map": true, "source": "sm8150-google-flame.dts:314-321"},
+      {"name": "rmtfs_upper_guard", "start": "0xf9a01000", "size": "0x1000", "no_map": true, "source": "sm8150-google-flame.dts:323-326"}
+    ]
+  },
+  "constraints": {
+    "native_effective_entry_alignment_bytes_for_current_zero_offset": 2097152,
+    "current_minimum_contiguous_image_bytes": 17956864,
+    "reparse_image_size_after_every_rebuild": true,
+    "physical_image_end_must_fit_bit3_48bit_range": true,
+    "must_be_inside_verified_usable_ram": true,
+    "must_exclude_static_and_live_reserved_ranges": true,
+    "must_avoid_live_bootloader_dma_dtb_source_destination_overlap": true,
+    "dtb_alignment_bytes": 8,
+    "dtb_maximum_bytes": 2097152,
+    "dtb_must_avoid_conflicting_2m_attribute_regions": true,
+    "external_initrd_if_any": "entirely within a 1GiB-aligned physical window up to 32GiB covering the kernel Image",
+    "mandatory_entry_state_ref": "Linux Documentation/arch/arm64/booting.rst:157-189",
+    "integrated_no_external_ramdisk": {"external_initrd_placement_obligation_removed": true, "no_duplicate_external_archive_required": true, "abl_zero_ramdisk_acceptance": "unknown", "aosp_v2_comment_requires_nonempty_ramdisk": true, "aosp_serializer_can_encode_absent_ramdisk": true, "existing_packager_rejects_empty_ramdisk_and_pins_console": true, "internal_cpio_is_not_abl_acceptance_proof": true},
+    "uboot_chainload": {"existing_console_audit_cmd_booti": false, "existing_console_configuration_is_linux_chainloader": false, "two_handoff_and_lifetime_audits_required": true, "image_setup_ref": "U-Boot arch/arm/lib/image.c:31-75", "relocation_and_reservation_ref": "U-Boot cmd/booti.c:75-98", "runtime_memory_import_ref": "U-Boot arch/arm/mach-snapdragon/board.c:113-156,205-255", "late_buffer_allocation_ref": "U-Boot arch/arm/mach-snapdragon/board.c:480-514", "late_allocations_bytes": {"kernel": 134217728, "ramdisk": 134217728, "decompression": 67108864, "script": 4194304, "pxe": 4194304, "dtb": 2097152}, "optional_fastboot_buffer_not_pinned": true, "actual_runtime_buffer_addresses": "unknown", "internal_linux_cpio_does_not_remove_uboot_allocations_automatically": true}
+  },
+  "temporary_uboot_report_review": {"wiki_url": "https://wiki.nura.eco/wiki/Google_Pixel_4_(google-flame)", "direct_retrieval": "Anubis-blocked", "indexed_base_zero_kernel_offset_0x8000_recipe_reobserved": true, "evidence_level": "community indexed installation text, not verified temporary handoff", "generic_pinned_documentation_ref": "U-Boot doc/board/qualcomm/phones.rst:78-115; doc/board/qualcomm/board.rst:16-20,35-39", "independently_verified_flame_temporary_uboot_log_with_map_and_artifact_found": false, "limited_search_is_not_proof_no_success_exists": true},
+  "unknowns": ["Actual Google ABL effective entry, DTB placement, ignored/rebased/relocated field behavior", "Flame temporary-image acceptance, payload compression and zero-ramdisk policy", "Live nonzero RAM banks and security/firmware/DMA/live-bootloader reservations", "Final DT selection, overlay/fixup and ARM64 entry state", "U-Boot target binary header and relocation/stack/heap/LMB/source-buffer lifetimes", "Runtime rootfs/allocator/driver memory needs beyond image_size", "Console observability, USB/PMIC/platform initialization and thermal safety", "Exact hardware approval and attended recovery/return path"],
+  "next_safe_host_milestone": {"name": "fail-closed-memory-layout-validator-not-boot-image-generator", "inputs": ["current decoded Image", "final provided DTB", "explicit provenance-bearing nonzero RAM banks", "explicit effective placements and static/live reservations"], "current_required_outcome": "unresolved-no-approved-layout", "must_not_guess_addresses": true, "synthetic_tests": ["0x8000 zero-offset alignment rejection", "0x80080000 zero-offset alignment rejection", "full image_size overlap", "common-base overlap invariance", "zero-sized RAM rejection", "DTB alignment/size/attribute conflicts", "payload and bootloader lifetime overlap"], "future_rebuilt_integrated_digests_must_be_rechecked": true},
+  "boundaries": {"only_owned_docs_and_manifest_written": true, "boot_image_created": false, "input_or_source_writes": false, "pending_initramfs_work_accessed": false, "hardware_command_recipes": false, "phone_usb_adb_fastboot_operations": false, "drive_partition_mount_access": false, "passport_access": false, "privileged_operations": false, "large_downloads": false}
+}
