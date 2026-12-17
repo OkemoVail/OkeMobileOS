@@ -25,6 +25,7 @@ int main(int argc, char *argv[])
         {"page", "Initial demo page: lock, home, quick, settings, about, notes, clock, terminal.", "page", "lock"},
         {"wallpaper", "Home wallpaper image file (read only, never copied). Default: [wallpaper] path in ~/.config/okemos/shell.conf, else the bundled image.", "path"},
         {"wallpaper-focus", "Horizontal point of the wallpaper kept centred, 0..1 (default 0.5).", "fraction"},
+        {"icon-pack", "Personal icon directory containing app-name.png files (read only, never bundled).", "path"},
         {"capture", "Save a PNG after rendering, then exit.", "path"},
         {"quit-after", "Exit after this many milliseconds (bounded smoke run).", "ms"}
     });
@@ -56,8 +57,16 @@ int main(int argc, char *argv[])
         else qWarning() << "Wallpaper not readable, using the bundled image:" << wallpaper;
     }
     QQmlApplicationEngine engine;
+    QVariantMap iconOverrides;
+    if (parser.isSet("icon-pack")) {
+        const QDir icons(parser.value("icon-pack"));
+        for (const QString &name : QStringList{"settings", "about", "notes", "clock", "terminal", "calendar", "weather"}) {
+            const QFileInfo file(icons.filePath(name + ".png"));
+            if (file.isFile() && file.isReadable()) iconOverrides.insert(name, QUrl::fromLocalFile(file.absoluteFilePath()));
+        }
+    }
     engine.setInitialProperties({{"windowScale", scale}, {"startPage", page},
-                                 {"wallpaperSource", wallpaperUrl}, {"wallpaperFocus", wallpaperFocus}});
+                                 {"wallpaperSource", wallpaperUrl}, {"wallpaperFocus", wallpaperFocus}, {"iconOverrides", iconOverrides}});
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app,
                      [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
     engine.loadFromModule("OkemShell", "Main");

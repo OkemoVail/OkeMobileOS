@@ -31,7 +31,7 @@ add_custom_command(OUTPUT ${APP_ICON_PATHS}
 qt_add_qml_module(okem-ui
     URI OkemShell VERSION 1.0
     QML_FILES qml/Main.qml qml/Shell.qml qml/SignalIcon.qml qml/ClockView.qml qml/CalendarView.qml qml/WeatherView.qml qml/HomeWidget.qml qml/WeatherGlyph.qml qml/AppStyle.js
-    RESOURCES qml/assets/landscape.svg qml/assets/wallpapers/dreamy-manga-girl.jpg qml/assets/wallpapers/README.md qml/assets/mountain-mist.svg
+    RESOURCES qml/assets/landscape.svg qml/assets/wallpapers/think-different.jpg qml/assets/wallpapers/dreamy-manga-girl.jpg qml/assets/wallpapers/README.md qml/assets/mountain-mist.svg
         qml/TerminalView.qml qml/BasicTerminal.qml qml/assets/icons/README.md qml/assets/icons/icons.json ${APP_ICONS}
         qml/assets/mountain-clock-ridge.svg qml/assets/fonts/BarlowCondensed-ExtraLight.ttf
         qml/assets/fonts/OFL.txt)

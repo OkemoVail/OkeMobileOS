@@ -1,5 +1,16 @@
 # Home wallpaper
 
+## Default: Think Different
+
+`think-different.jpg` was supplied by the project owner for bundling and
+publication with okemOS. The original JPEG is unchanged, including its text
+orientation; cropping, scaling and a light legibility tint happen at render time.
+SHA-256: `304bd0722f170b2f2e2d7edf29d740899331cf5d117075a3cc937e177b96263a`.
+Creator and license were not provided. This asset is not represented as covered
+by the repository's code license; downstream redistribution rights are unverified.
+
+## Previously bundled wallpaper
+
 `dreamy-manga-girl.jpg` — **"Verträumtes anime girl"** ("dreamy Manga Girl")
 by **Sandra Höfer**, own work, licensed
 [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/).

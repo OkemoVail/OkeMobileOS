@@ -13,6 +13,10 @@ TestCase {
         shell.reducedMotion = true
         findChild(shell, "lockAppearancePanel").close()
         shell.page = "lock"
+        shell.endGesture()
+        shell.widgetReturn = ({})
+        shell.launchTile = null
+        for (const app of shell.appPages) shell.motionFor(app).settle()
         shell.largeText = false
         shell.wifiDemo = false
         shell.bluetoothDemo = false
@@ -49,6 +53,302 @@ TestCase {
         const fresh = Qt.createQmlObject('import "../qml"; Shell {}', test)
         compare(fresh.reducedMotion, false)
         fresh.destroy()
+    }
+    function test_externalIconPackIsOptional() {
+        shell.iconOverrides = ({notes: Qt.resolvedUrl("../qml/assets/mountain-mist.svg")})
+        verify(shell.iconSource("notes").toString().endsWith("mountain-mist.svg"))
+        verify(shell.iconSource("clock").toString().endsWith("clock.svg"))
+        compare(shell.iconSource("unknown"), "")
+        shell.iconOverrides = ({})
+    }
+    function test_searchTouchKeyboardAndWeatherSummary() {
+        unlock()
+        const weather = findChild(shell, "homeWidget_weather")
+        verify(weather !== null)
+        verify(findChild(weather, "weatherWidgetCity").text.length > 0)
+        verify(findChild(weather, "weatherWidgetCondition").text.length > 0)
+        verify(findChild(weather, "weatherWidgetConditionIcon").visible)
+        shell.openLauncher("search")
+        const keyboard = findChild(shell, "searchKeyboard")
+        verify(keyboard !== null && keyboard.visible)
+        findChild(shell, "searchKey_c").clicked(); findChild(shell, "searchKey_l").clicked()
+        compare(shell.launcherQuery, "cl")
+        findChild(shell, "searchKey_backspace").clicked(); compare(shell.launcherQuery, "c")
+        shell.closeLauncher(); compare(shell.launcherMode, "")
+    }
+    function test_cornerMaskHasTransparentCorners() {
+        unlock(); click("clockApp"); shell.goHome()
+        const mask = findChild(shell, "clockCardMask")
+        const originalParent = mask.parent
+        const stage = Qt.createQmlObject('import QtQuick; Rectangle { width: 62; height: 62; color: "black"; z: 100 }', test)
+        mask.parent = stage
+        mask.visible = true
+        wait(20)
+        const image = grabImage(stage)
+        compare(image.red(0, 0), 0, "Rounded corner exposes black backdrop, not opaque white mask")
+        verify(image.red(31, 31) > 250, "Mask interior stays opaque")
+        mask.visible = false
+        mask.parent = originalParent
+        stage.destroy()
+    }
+    function test_cornerRadiusNeverAmplifiesOnRepeatedLaunch() {
+        unlock(); shell.reducedMotion = false
+        for (let round = 0; round < 3; ++round) {
+            shell.launchFrom("calendar", findChild(shell, "homeWidget_calendar"))
+            const m = shell.motionFor("calendar")
+            const deadline = Date.now() + 2500
+            while (m.running && Date.now() < deadline) {
+                verify(m.cardRadius <= 23, "Launch radius must never amplify into a capsule: " + m.cardRadius)
+                wait(4)
+            }
+            settled("calendar")
+            shell.goHome(); settled("calendar"); settled("home")
+        }
+    }
+    function test_widgetRevealIsQuickAndUndistorted() {
+        unlock(); shell.reducedMotion = false
+        const widget = findChild(shell, "homeWidget_clock")
+        shell.launchFrom("clock", widget)
+        const card = findChild(shell, "clockPage")
+        const face = findChild(shell, "clockWidgetFace")
+        const deadline = Date.now() + 2000
+        while (card.surfaceProgress < 0.3 && Date.now() < deadline) wait(4)
+        verify(card.surfaceProgress >= 0.3 && card.surfaceProgress < 0.9, "Sample early expansion")
+        compare(card.fill, 1, "App reveal finishes early, not at fullscreen")
+        fuzzyCompare(face.width / face.height, widget.width / widget.height, 0.001, "Widget aspect ratio is preserved")
+        compare(face.parent, findChild(shell, "clockBody"), "Widget artwork shares the card clipping mask")
+        settled("clock")
+        shell.goHome(); wait(100)
+        fuzzyCompare(face.width / face.height, widget.width / widget.height, 0.001, "Return does not stretch widget")
+        settled("clock"); settled("home")
+    }
+    function test_fluidMotionUsesQuietSpringsAndRealElapsedTime() {
+        compare(shell.springSmooth.damping, 1)
+        compare(shell.springSnappy.damping, 1)
+        compare(shell.springClose.damping, 1)
+        compare(shell.animationDelta(0.12), 0.12)
+        compare(shell.animationDelta(-0.01), 0)
+        compare(shell.animationDelta(NaN), 0)
+        shell.fromPage = "clock"
+        shell.gestureCommit = "home"
+        const home = shell.motionSpec({ name: "home", shown: true, covered: false })
+        compare(home.stagger, false)
+    }
+    function renderedRect(item) {
+        const a = item.mapToItem(shell, 0, 0), b = item.mapToItem(shell, item.width, item.height)
+        return Qt.rect(a.x, a.y, b.x - a.x, b.y - a.y)
+    }
+    function test_launchDirectionMirrorsSource_data() {
+        return [{ tag: "top-left", x: 50, y: 90 },
+                { tag: "bottom-right", x: 310, y: 670 },
+                { tag: "center", x: 180, y: 380 }]
+    }
+    function test_launchDirectionMirrorsSource(data) {
+        unlock(); shell.reducedMotion = false
+        shell.openPage("clock", Qt.point(data.x, data.y))
+        const m = shell.motionFor("clock")
+        wait(60)
+        const c = m.screenCentre
+        const p = m.morphPos
+        verify(p > 0 && p < 1, "Directional launch is in flight")
+        const r = m.cardRect
+        const expectedX = Math.max(r.width / 2, Math.min(360 - r.width / 2, data.x + (180 - data.x) * p))
+        const expectedY = Math.max(r.height / 2, Math.min(760 - r.height / 2, data.y + (380 - data.y) * p))
+        verify(Math.abs(c.x - expectedX) < 4, "X follows source direction within display")
+        verify(Math.abs(c.y - expectedY) < 4, "Y follows source direction within display")
+        verify(p > m.morph + 0.025, "Inward travel leads growth, matching the iOS 18 reference")
+        verify(r.y >= -0.5 && r.x >= -0.5 && r.x + r.width <= 360.5 && r.y + r.height <= 760.5,
+               "Natural trajectory stays inside display")
+        settled("clock")
+    }
+    function test_reviewFreshAnimatedNonIconClose() {
+        const fresh = Qt.createQmlObject('import "../qml"; Shell { allowTerminal: false }', test)
+        fresh.openPage("home"); tryCompare(fresh.motionFor("home"), "running", false, 2500)
+        fresh.openPage("clock"); const m = fresh.motionFor("clock")
+        tryCompare(m, "running", false, 2500)
+        compare(fresh.reducedMotion, false); compare(m.fromIcon, false)
+        verify(fresh.beginGesture("home")); fresh.gestureDistance = 120; fresh.gestureDx = 65
+        const c = m.screenCentre, w = m.cardRect.width * m.shownZoom, h = m.cardRect.height * m.shownZoom
+        fresh.commitGesture(1200, 600)
+        fuzzyCompare(m.screenCentre.x, c.x, 0.5); fuzzyCompare(m.screenCentre.y, c.y, 0.5)
+        fuzzyCompare(m.cardRect.width * m.shownZoom, w, 0.5); fuzzyCompare(m.cardRect.height * m.shownZoom, h, 0.5)
+        fresh.reducedMotion = true; fresh.destroy()
+    }
+    function test_reviewPartialWidgetRemovalClose() {
+        unlock(); shell.reducedMotion = false
+        shell.launchFrom("clock", findChild(shell, "homeWidget_clock")); wait(45)
+        const m = shell.motionFor("clock")
+        verify(m.morph > 0 && m.morph < 0.98)
+        shell.removeHomeItem("w:clock"); shell.removeHomeItem("clock"); wait(1)
+        const c = m.screenCentre, r = m.cardRect
+        shell.goHome()
+        verify(shell.onHome("clock"), "Partial launch restores reachable fallback")
+        compare(m.launchItem, null)
+        fuzzyCompare(m.screenCentre.x, c.x, 0.5); fuzzyCompare(m.screenCentre.y, c.y, 0.5)
+        fuzzyCompare(m.cardRect.width, r.width, 0.5); fuzzyCompare(m.cardRect.height, r.height, 0.5)
+        fuzzyCompare(m.launchSize.width, shell.appIconSize, 0.5)
+        settled("clock"); settled("home")
+    }
+    function test_reviewInFlightGeometryDerivative() {
+        unlock(); shell.reducedMotion = false
+        shell.launchFrom("clock", findChild(shell, "homeWidget_clock")); wait(45)
+        const m = shell.motionFor("clock")
+        const channels = m.children.filter(s => s.precision === 0.05)
+        compare(channels.length, 4)
+        shell.beginGesture("home"); shell.gestureDistance = 90; shell.gestureDx = 40
+        const v = channels.map(s => s.velocity)
+        verify(Math.abs(v[0]) + Math.abs(v[1]) + Math.abs(v[2]) + Math.abs(v[3]) > 100)
+        const z = m.shownZoom, r = m.cardRect, o = m.zoomOrigin
+        const rate = -shell.homeShrink / shell.homeShrinkSpan * Math.exp(-90 / shell.homeShrinkSpan) * 1000
+        const expected = [v[0] * z + (r.x + r.width / 2 - o.x) * rate + 500,
+                          v[1] * z + (r.y + r.height / 2 - o.y) * rate - shell.height / 2 * rate - 1000,
+                          v[2] * z + r.width * rate, v[3] * z + r.height * rate]
+        shell.commitGesture(1000, 500)
+        for (let i = 0; i < 4; ++i) fuzzyCompare(channels[i].velocity, expected[i], 0.5, "full derivative channel " + i)
+        settled("clock"); settled("home")
+    }
+    function test_reviewRenderedRadiusReversal() {
+        unlock(); shell.reducedMotion = false; shell.launchFrom("clock", null); settled("clock")
+        shell.beginGesture("home"); shell.gestureDistance = 160; shell.gestureDx = 70
+        shell.commitGesture(0, 0)
+        const m = shell.motionFor("clock")
+        for (let i = 0; i < 100 && m.morph >= 0.7; ++i) wait(4)
+        verify(m.morph < 0.7 && m.morph > 0.3)
+        const radius = m.cardRadius * m.shownZoom
+        verify(radius > 1)
+        shell.openPage("clock")
+        fuzzyCompare(m.cardRadius * m.shownZoom, radius, 0.01, "Rendered corner radius survives reversal")
+        settled("clock"); fuzzyCompare(m.cardRadius, 0, 0.01)
+    }
+    function test_fixedPixelOpeningRadius_data() {
+        return [{tag: "icon", widget: false}, {tag: "widget", widget: true}]
+    }
+    function test_fixedPixelOpeningRadius(data) {
+        unlock(); shell.reducedMotion = false
+        shell.launchFrom("clock", data.widget ? findChild(shell, "homeWidget_clock") : null)
+        const m = shell.motionFor("clock"), radius = m.session.radius
+        verify(radius > 0)
+        fuzzyCompare(m.cardRadius * m.shownZoom, radius, 0.01, "Initial captured pixel radius")
+        for (const threshold of [0.4, 0.95]) {
+            const deadline = Date.now() + 2000
+            while (m.morph < threshold && Date.now() < deadline) wait(4)
+            verify(m.morph >= threshold && m.running, "Observe expansion before fullscreen handoff")
+            if (threshold < 0.85) fuzzyCompare(m.cardRadius * m.shownZoom, radius, 0.01, "Source radius through early expansion")
+            else verify(m.cardRadius > 0 && m.cardRadius < radius, "Corners gradually flatten before fullscreen")
+        }
+        settled("clock")
+        compare(m.cardRect.width, shell.width); compare(m.cardRect.height, shell.height)
+        compare(m.cardRadius, 0, "Flatten only at fullscreen handoff")
+    }
+    function comparePose(m, r, message) {
+        const c = m.screenCentre
+        fuzzyCompare(c.x - m.cardRect.width * m.shownZoom / 2, r.x, 0.5, message + " x")
+        fuzzyCompare(c.y - m.cardRect.height * m.shownZoom / 2, r.y, 0.5, message + " y")
+        fuzzyCompare(m.cardRect.width * m.shownZoom, r.width, 0.5, message + " width")
+        fuzzyCompare(m.cardRect.height * m.shownZoom, r.height, 0.5, message + " height")
+    }
+    function test_continuityPressedBounds_data() {
+        return [{tag: "icon", source: "notesApp", app: "notes"},
+                {tag: "home-widget", source: "homeWidget_clock", app: "clock"},
+                {tag: "today-widget", source: "todayWidget_notes", app: "notes"}]
+    }
+    function test_continuityPressedBounds(data) {
+        unlock(); settled("home")
+        if (data.tag === "today-widget") {
+            shell.reducedMotion = false
+            drag(60, 300, 200, 0, 8, true)
+            tryVerify(() => findChild(shell, "todayView").x > -2, 3000)
+        }
+        shell.reducedMotion = false
+        const source = findChild(shell, data.source)
+        mousePress(source, source.width / 2, source.height / 2); wait(80)
+        const face = data.tag === "icon" ? source.contentItem.children[0]
+                   : data.tag === "home-widget" ? findChild(source, "homeWidgetFace_clock") : source
+        const before = renderedRect(face)
+        mouseRelease(source, source.width / 2, source.height / 2)
+        compare(shell.page, data.app)
+        comparePose(findChild(shell, data.app + "Motion"), before, "pressed source")
+        settled(data.app)
+    }
+    function test_continuityDiagonalReversal() {
+        unlock(); shell.openPage("clock"); shell.reducedMotion = false
+        shell.beginGesture("home"); shell.gestureDistance = 120; shell.gestureDx = 90
+        shell.commitGesture(1600, 900); wait(60)
+        const m = findChild(shell, "clockMotion"), c = m.screenCentre
+        const before = Qt.rect(c.x - m.cardRect.width / 2, c.y - m.cardRect.height / 2, m.cardRect.width, m.cardRect.height)
+        shell.openPage("clock")
+        comparePose(m, before, "diagonal reversal")
+        settled("clock")
+    }
+    function test_continuityRouteSwitchKeepsVisibleCard() {
+        unlock(); shell.launchFrom("clock", findChild(shell, "homeWidget_clock"))
+        shell.reducedMotion = false; shell.goHome(); wait(65)
+        const m = findChild(shell, "clockMotion"), r = m.cardRect
+        const before = Qt.rect(r.x, r.y, r.width, r.height)
+        shell.launchFrom("clock", null)
+        comparePose(m, before, "route switch")
+        settled("clock")
+    }
+    function test_continuityReducedMotionReleasesWidgetAndGesture() {
+        unlock(); shell.launchFrom("clock", findChild(shell, "homeWidget_clock"))
+        shell.reducedMotion = false; shell.beginGesture("home")
+        shell.gestureDistance = 90; shell.gestureDx = 45
+        shell.reducedMotion = true
+        compare(shell.gesture, "")
+        const face = findChild(shell, "clockWidgetFace")
+        compare(face.hideSource, false)
+        compare(findChild(shell, "clockMotion").shownZoom, 1)
+    }
+    function test_continuityRemovedSourceFallback() {
+        unlock(); shell.launchFrom("clock", findChild(shell, "homeWidget_clock"))
+        shell.reducedMotion = false
+        shell.removeHomeItem("w:clock"); wait(10)
+        shell.removeHomeItem("clock")
+        shell.goHome()
+        const m = findChild(shell, "clockMotion")
+        compare(m.launchItem, null)
+        verify(shell.onHome("clock"), "Missing source gets a reachable icon")
+        settled("clock"); settled("home")
+        compare(findChild(shell, "clockApp").cover, 0)
+    }
+    function test_continuityTodaySourceBecomesUnreachable() {
+        unlock(); shell.reducedMotion = false
+        drag(60, 300, 200, 0, 8, true)
+        tryVerify(() => findChild(shell, "todayView").x > -2, 3000)
+        shell.launchFrom("notes", findChild(shell, "todayWidget_notes")); settled("notes")
+        // A new icon route discards the Today return after the old card lands.
+        shell.goHome(); settled("notes"); settled("home")
+        drag(300, 300, -200, 0, 8, true)
+        tryVerify(() => findChild(shell, "todayView").x < -shell.width + 20, 3000)
+        shell.openPage("notes"); settled("notes"); shell.goHome()
+        compare(findChild(shell, "notesMotion").launchItem, null)
+        settled("notes"); settled("home")
+        compare(findChild(shell, "notesWidgetFace").hideSource, false)
+    }
+    function test_continuityReducedMotionDuringReturn() {
+        unlock(); shell.launchFrom("clock", findChild(shell, "homeWidget_clock"))
+        shell.reducedMotion = false; shell.goHome(); wait(60)
+        shell.reducedMotion = true
+        const m = findChild(shell, "clockMotion")
+        compare(m.running, false); compare(m.morph, 0)
+        compare(findChild(shell, "clockWidgetFace").hideSource, false)
+        compare(shell.launchTile, null); compare(shell.lastFlickSpeed, 0)
+        fuzzyCompare(shell.homeDepth, 0, 0.001)
+    }
+    function test_continuityIconSourcesAndBareDock() {
+        unlock()
+        const face = findChild(shell, "notesIconFace"), image = face.children[0]
+        face.app = ""; compare(image.source.toString(), "")
+        face.app = "../unknown"; compare(image.source.toString(), "")
+        for (const app of shell.appPages) {
+            face.app = app; tryCompare(image, "status", Image.Ready)
+        }
+        face.app = "notes"
+        const dock = findChild(shell, "homeDock")
+        verify(dock !== null)
+        compare(dock.color, undefined, "Dock is a non-painted Item")
+        verify(findChild(shell, "settingsApp").visible)
+        verify(findChild(shell, "homePill").visible)
     }
     function test_animatedPages() {
         shell.reducedMotion = false
@@ -227,7 +527,7 @@ TestCase {
         compare(home.zoom, shell.coveredZoom)
         compare(findChild(shell, "quickMotion").progress, 1)
     }
-    function test_iconHidesUnderCardAndLandsWithBounce() {
+    function test_iconReturnIsOneOpaqueSurface() {
         shell.reducedMotion = false
         shell.openPage("home"); settled("home")
         const tile = findChild(shell, "clockApp")
@@ -235,21 +535,45 @@ TestCase {
         const motion = findChild(shell, "clockMotion")
         wait(60)
         verify(tile.cover > 0.99, "The launched icon hides while its card is out: " + tile.cover)
-        // Position and size ride separate springs (decoupled, iOS-like arc).
-        verify(Math.abs(motion.morphPos - motion.morph) > 0.001, "Position and size springs differ mid-flight")
+        verify(motion.morph > 0 && motion.morph < 1, "Launch is in flight")
+        verify(motion.morphPos - motion.morph > 0.025,
+               "Travel leads growth during launch: " + motion.morph + " / " + motion.morphPos)
         settled("clock")
         shell.goHome()
-        // Sample the whole landing (dip, then overshoot past 1, then settle)
-        // without stopping early, so both extremes get captured.
-        let minScale = 1, maxScale = 1
         const face = tile.contentItem.children[0]
-        for (let i = 0; i < 100; ++i) {
-            wait(16)
-            minScale = Math.min(minScale, face.scale)
-            maxScale = Math.max(maxScale, face.scale)
+        const card = findChild(shell, "clockPage")
+        let handed = false
+        function observeHandoff() {
+            if (tile.cover === 0) {
+                handed = true
+                const c = motion.screenCentre
+                verify(motion.landed, "Source reveals only after the card landing gate")
+                verify(Math.hypot(c.x - motion.launchPoint.x, c.y - motion.launchPoint.y) < 0.5,
+                       "Source takes over at its exact return target")
+                verify(Math.abs(card.width * motion.shownZoom - tile.iconSize) < 0.5, "Handoff size matches icon")
+            }
         }
-        verify(minScale < 1 && minScale > 0.98, "Reference landing has only a subtle dip: min scale " + minScale)
-        verify(maxScale > 1, "Icon springs past 1 with a slight overshoot after the dip: max scale " + maxScale)
+        tile.coverChanged.connect(observeHandoff)
+        const deadline = Date.now() + 4000
+        let sawBlend = false
+        while (Date.now() < deadline && !(handed && !motion.running)) {
+            if (!motion.landed) {
+                compare(tile.cover, 1, "Source stays hidden throughout return")
+                compare(card.opacity, 1, "Moving surface never fades away")
+                compare(findChild(shell, "clockSurface").color.a, 1, "Moving surface stays opaque inside its mask")
+                if (card.fill > 0.05 && card.fill < 0.95) sawBlend = true
+            }
+            compare(face.scale, 1, "No separate landing bounce")
+            wait(4)
+        }
+        tile.coverChanged.disconnect(observeHandoff)
+        verify(sawBlend, "App content blends into artwork inside the moving surface")
+        verify(handed, "The source takes ownership during bounded observation")
+        compare(motion.cardOpacity, 0, "Card gives ownership to the source")
+        verify(!motion.running, "Return settles within the bound")
+        const mask = findChild(shell, "clockCardMask")
+        compare(mask.height, tile.iconSize, "Final clipping height equals icon height")
+        compare(mask.width, tile.iconSize, "Final clipping width equals icon width")
         settled("home")
         tryCompare(tile, "cover", 0, 2000)
         tryCompare(tile.contentItem.children[0], "scale", 1, 2000)
@@ -273,10 +597,9 @@ TestCase {
     function test_appCornersFlattenOnlyAtTheEnd() {
         const start = shell.iconCornerRadius
         fuzzyCompare(shell.openingCornerRadius(0, start), start, 0.001)
-        verify(shell.openingCornerRadius(0.85, start) > start,
-               "Corners zoom with the app rather than flattening early")
-        fuzzyCompare(shell.openingCornerRadius(0.9, start), start + (shell.displayRadius - start) * 0.9, 0.001)
-        verify(shell.openingCornerRadius(0.95, start) > 0)
+        fuzzyCompare(shell.openingCornerRadius(0.85, start), start, 0.001)
+        verify(shell.openingCornerRadius(0.9, start) < start)
+        verify(shell.openingCornerRadius(0.95, start) < shell.openingCornerRadius(0.9, start))
         fuzzyCompare(shell.openingCornerRadius(1, start), 0, 0.001)
         fuzzyCompare(shell.openingCornerRadius(1.1, start), 0, 0.001)
     }
@@ -296,12 +619,14 @@ TestCase {
                      "Icon fade and app reveal use a single complementary handoff")
         verify(card.radius > 0, "Launching app retains rounded corners while growing")
         verify(card.width < shell.width && card.width >= shell.appIconSize, "Card is between icon and full size: " + card.width)
-        verify(card.height / card.width > 1.8,
-               "App resolves tall proportions early, as in the iOS reference")
+        const widthProgress = (card.width - motion.launchSize.width) / (shell.width - motion.launchSize.width)
+        const heightProgress = (card.height - motion.launchSize.height) / (shell.height - motion.launchSize.height)
+        verify(Math.abs(widthProgress - heightProgress) < 0.04,
+               "Square icon grows into tall app continuously, not an early tall-card stretch")
         verify(card.y >= -0.5 && card.y + card.height <= shell.height + 0.5,
                "Both ends stay inside the display during the tall-card reveal")
         const body = findChild(shell, "notesBody")
-        const appContent = body.children[0]
+        const appContent = findChild(shell, "notesContent")
         fuzzyCompare(appContent.y, (card.height - shell.height * appContent.scale) / 2, 0.001,
                      "Top and bottom crop remain mirrored")
         verify(Math.abs(card.x + card.width / 2 - tile.x) < 60, "Card grows out of the icon position")
@@ -525,15 +850,16 @@ TestCase {
         shell.openPage("quick")
         keyClick(Qt.Key_Escape); compare(shell.page, "home")
     }
-    function test_closeShrinksBeforeIconPlacement() {
+    function test_closeCoordinatesSizeAndIconPlacement() {
         unlock(); settled("home")
         shell.openPage("notes"); settled("notes")
         shell.reducedMotion = false
         shell.goHome()
         const motion = findChild(shell, "notesMotion")
         wait(120)
-        verify(motion.morphPos - motion.morph > 0.15,
-               "Size must lead icon placement: size " + motion.morph + " position " + motion.morphPos)
+        verify(motion.morph > 0 && motion.morph < 1, "Return is in flight")
+        verify(Math.abs(motion.morphPos - motion.morph) < 0.04,
+               "Size and position share one response: size " + motion.morph + " position " + motion.morphPos)
         verify(!motion.landed, "Small card still travels before icon handoff")
         settled("notes"); settled("home")
     }
@@ -650,7 +976,7 @@ TestCase {
         drag(180, 748, 30, -260, 10); mouseRelease(shell, 210, 488)
         // The card stays solid (no fade-in of the icon at its slot) until it
         // is nearly there; then the icon takes over its exact position.
-        let handed = false, maxY = 0, sx = 0, sy = 0
+        let handed = false
         for (let i = 0; i < 90; ++i) {
             if (!handed && tile.cover === 0) {
                 handed = true
@@ -658,17 +984,13 @@ TestCase {
                 // Sampled every 16 ms, so the icon may already be a frame on.
                 fuzzyCompare(shift.x, c.x - home.x, 4, "Icon starts where the card is (x)")
                 fuzzyCompare(shift.y, c.y - home.y, 4, "Icon starts where the card is (y)")
-                verify(Math.hypot(shift.x, shift.y) > 0.5, "The card was still short of its slot when handed over")
-                sx = shift.x; sy = shift.y
+                verify(Math.hypot(c.x - home.x, c.y - home.y) < 0.5, "Card arrives before ownership changes")
             }
             if (!handed) compare(clock.cardOpacity, 1, "Card stays solid until the hand-off")
-            // Overshoot: how far past the slot it goes, along its approach.
-            if (handed) maxY = Math.max(maxY, -(shift.x * sx + shift.y * sy) / Math.hypot(sx, sy))
+            if (handed) { compare(shift.x, 0); compare(shift.y, 0) }
             wait(16)
         }
         verify(handed, "The icon took over")
-        // It was travelling downward, so it carries on just past its slot.
-        verify(maxY > 0.1 && maxY < 6, "Small overshoot along the direction of travel: " + maxY)
         tryVerify(() => Math.abs(shift.y) < 0.1 && Math.abs(shift.x) < 0.1, 2000)
         settled("clock"); settled("home")
     }
@@ -932,7 +1254,8 @@ TestCase {
         shell.wallpaperSource = Qt.resolvedUrl("missing-wallpaper.png")
         tryCompare(shell, "wallpaperBroken", true)
         compare(shell.customWallpaper, false, "A broken file falls back to the bundled image")
-        verify(findChild(shell, "wallpaperCredit").text.indexOf("Sandra") >= 0)
+        verify(findChild(shell, "wallpaperCredit").text.indexOf("Think Different") >= 0)
+        verify(findChild(shell, "wallpaperImage").source.toString().endsWith("think-different.jpg"))
     }
 
     // ---- Widgets and springboard ----

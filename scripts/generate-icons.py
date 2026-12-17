@@ -41,27 +41,41 @@ ICON_DIR = ROOT / "ui/qml/assets/icons"
 SPEC = ICON_DIR / "icons.json"
 SIZE = 100
 CENTRE = SIZE / 2
-# Straight sides blend into smooth multi-segment cubic corners. This is an
-# original approximation, not Apple's private, system-applied icon mask.
-CORNER_RADIUS_RATIO = 0.2237  # circular equivalent for app-card transitions
-OUTLINE = [
-    ("M", 30, 0), ("L", 70, 0),
-    ("C", 81, 0, 86.5, 0, 91, 2.5),
-    ("C", 94, 4.167, 95.833, 6, 97.5, 9),
-    ("C", 100, 13.5, 100, 19, 100, 30),
-    ("L", 100, 70),
-    ("C", 100, 81, 100, 86.5, 97.5, 91),
-    ("C", 95.833, 94, 94, 95.833, 91, 97.5),
-    ("C", 86.5, 100, 81, 100, 70, 100),
-    ("L", 30, 100),
-    ("C", 19, 100, 13.5, 100, 9, 97.5),
-    ("C", 6, 95.833, 4.167, 94, 2.5, 91),
-    ("C", 0, 86.5, 0, 81, 0, 70),
-    ("L", 0, 30),
-    ("C", 0, 19, 0, 13.5, 2.5, 9),
-    ("C", 4.167, 6, 6, 4.167, 9, 2.5),
-    ("C", 13.5, 0, 19, 0, 30, 0), ("Z",),
-]
+# Straight sides blend into G2-continuous cubic corners (aligned tangents
+# and equal geometric curvature, not equal parameter speed). This is an
+# original iOS-inspired outline, not Apple's private system icon mask.
+CORNER_RADIUS_RATIO = 0.2535  # circular equivalent for app-card transitions
+
+
+def continuous_outline():
+    """Build a symmetric 100-unit outline from one convex quarter-corner."""
+    # First cubic ends with tangent (4.5, 2.5). The middle cubic starts
+    # with 0.6 times that tangent and is symmetric about the corner diagonal.
+    # Its endpoint curvature numerator is (13 - 14*k)/k**2; the first
+    # cubic's is 2.5*(86.5-a). Equating them gives a = 81 + 7/18.
+    # Collinear first controls make the join with the straight side zero-
+    # curvature. Reflection makes the second internal join identical.
+    a = 81 + 7 / 18
+    corner = [(a, 0, 86.5, 0, 91, 2.5),
+              (93.7, 4, 96, 6.3, 97.5, 9),
+              (100, 13.5, 100, 100-a, 100, 30)]
+    # Uniformly enlarge each corner about its outer square vertex. This
+    # preserves the existing G2 joins while shortening the straight sides.
+    scale = 34 / 30
+    corner = [tuple(v for x, y in zip(coords[::2], coords[1::2])
+                    for v in (100 + (x - 100) * scale, y * scale)) for coords in corner]
+    outline = [("M", 34, 0)]
+    side_end = (66, 0)
+    for _ in range(4):
+        outline.append(("L", *side_end))
+        outline.extend(("C", *coords) for coords in corner)
+        side_end = (SIZE-side_end[1], side_end[0])
+        corner = [tuple(v for x, y in zip(coords[::2], coords[1::2])
+                        for v in (SIZE-y, x)) for coords in corner]
+    return outline + [("Z",)]
+
+
+OUTLINE = continuous_outline()
 
 # Monogram palette: iOS-like system colour pairs (top, bottom).
 PALETTE = [
@@ -88,7 +102,7 @@ def squircle_points():
 
 
 def outline_path(scale=1):
-    return " ".join(command + (" " + " ".join(f"{v * scale:g}" for v in coords)
+    return " ".join(command + (" " + " ".join(f"{v * scale:.12g}" for v in coords)
                               if coords else "") for command, *coords in OUTLINE)
 
 

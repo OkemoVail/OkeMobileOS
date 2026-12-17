@@ -16,6 +16,7 @@ Item {
     property int temp: 0
     property string cond: "sun"
     property string condName: ""
+    property string city: "Demo City"
     property int high: 0
     property int low: 0
     property var hourly: []
@@ -43,8 +44,7 @@ Item {
         return out.slice(0, 3)
     }
 
-    scale: pressed ? 0.95 : 1
-    Behavior on scale { SpringAnimation { spring: 6; damping: 0.45; epsilon: 0.001 } }
+    // Interactive owners supply the shell's shared PressMotion scale.
 
     component Label: Text { color: "#ffffff"; font.family: w.typeface; font.pixelSize: 13 }
 
@@ -178,13 +178,15 @@ Item {
     Item {
         visible: w.kind === "weather"
         anchors.fill: parent
-        Label { x: 14; y: 12; text: "Demo City"; font.pixelSize: 14; font.weight: Font.DemiBold }
+        Label { objectName: "weatherWidgetCity"; x: 14; y: 12; text: w.city; font.pixelSize: 14; font.weight: Font.DemiBold }
         Label { objectName: "weatherWidgetTemp"; x: 12; y: 28; text: w.temp + "°"; font.pixelSize: 44; font.weight: Font.Light }
-        Label { x: 14; anchors.bottom: parent.bottom; anchors.bottomMargin: 30; text: w.condName; font.pixelSize: 12; font.weight: Font.DemiBold }
+        WeatherGlyph { objectName: "weatherWidgetConditionIcon"; x: w.medium ? 96 : parent.width - 46; y: 44; kind: w.cond; s: 28 }
+        Label { objectName: "weatherWidgetCondition"; x: 14; width: w.medium ? 125 : parent.width - 28; elide: Text.ElideRight; anchors.bottom: parent.bottom; anchors.bottomMargin: 30; text: w.condName || "Sunny"; font.pixelSize: 12; font.weight: Font.DemiBold }
         Label { x: 14; anchors.bottom: parent.bottom; anchors.bottomMargin: 13; text: "H:" + w.high + "° L:" + w.low + "°"; font.pixelSize: 12 }
         Row {
             visible: w.medium
-            anchors.right: parent.right; anchors.rightMargin: 14; y: 20; spacing: 10
+            objectName: "weatherWidgetHourly"
+            x: 148; y: 24; spacing: 0
             Repeater {
                 model: w.hourly.slice(1, 6)
                 delegate: Column {
@@ -192,6 +194,7 @@ Item {
                     required property int index
                     required property var modelData
                     spacing: 6
+                    width: Math.max(20, (w.width - 162) / 5)
                     readonly property int hour: modelData.hour
                     Label { anchors.horizontalCenter: parent.horizontalCenter; text: (hourCol.hour < 10 ? "0" : "") + hourCol.hour; font.pixelSize: 11; opacity: 0.85 }
                     WeatherGlyph { anchors.horizontalCenter: parent.horizontalCenter; kind: hourCol.modelData.cond; s: 20 }

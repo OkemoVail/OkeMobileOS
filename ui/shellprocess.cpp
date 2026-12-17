@@ -2,8 +2,10 @@
 #include <QDir>
 #include <QFile>
 #include <QRegularExpression>
+#ifdef Q_OS_LINUX
 #include <csignal>
 #include <sys/types.h>
+#endif
 
 namespace {
 constexpr char Marker = '\x1e'; // record separator: ends each command's output, followed by $PWD
@@ -62,6 +64,7 @@ void ShellProcess::run(const QString &command)
 
 void ShellProcess::interrupt()
 {
+#ifdef Q_OS_LINUX
     if (!running()) return;
     // SIGINT every child of bash (its running command), leaving bash alive.
     const qint64 pid = m_process.processId();
@@ -72,6 +75,7 @@ void ShellProcess::interrupt()
         const pid_t id = child.trimmed().toInt(&ok);
         if (ok && id > 0) ::kill(id, SIGINT);
     }
+#endif
 }
 
 void ShellProcess::stop()

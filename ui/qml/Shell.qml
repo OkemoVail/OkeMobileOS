@@ -112,8 +112,9 @@ Rectangle {
     function launchFrom(app, item) {
         const t = tileFor(app)
         const placed = onHome(app)
-        launchTile = item || !placed ? null : t
-        const p = item ? homeCentre(item) : placed ? iconPoint(app) : Qt.point(width / 2, height / 2)
+        const m = motionFor(app)
+        if (!m || !m.fromIcon || !m.active) launchTile = item || !placed ? null : t
+        const p = item ? item.mapToItem(root, item.width / 2, item.height / 2) : placed ? iconPoint(app) : Qt.point(width / 2, height / 2)
         openPage(app, p, item)
     }
     // Banner: drops from the top over anything for ~4 s; also kept in
@@ -122,7 +123,7 @@ Rectangle {
     function postBanner(app, title, body) {
         notifications = [{ key: Date.now(), app: app, title: title, body: body, time: "now" }].concat(notifications)
         banner = { app: app, title: title, body: body }
-        bannerSpring.go(1, null, 0.42, 0.72)
+        bannerSpring.go(1, null, 0.42, 1)
         bannerTimer.restart()
     }
     Spring { id: bannerSpring; precision: 0.001 }
@@ -139,7 +140,7 @@ Rectangle {
         const p = item.mapToItem(root, 0, 0)
         qaRect = Qt.rect(p.x, p.y, item.width, item.height)
         qaApp = app; qaWidget = widget
-        qaSpring.jump(0); qaSpring.go(1, null, 0.36, 0.72)
+        qaSpring.jump(0); qaSpring.go(1, null, 0.36, 1)
     }
     function hideQuickActions() { if (qaApp !== "" || qaWidget !== "") { qaSpring.go(0, null, 0.24, 1); root.forceActiveFocus() } }
     function quickActionsFor(app, widget) {
@@ -185,10 +186,8 @@ Rectangle {
     readonly property real iconCornerRadius: appIconSize * IconShape.cornerRadiusRatio
     function openingCornerRadius(progress, startRadius) {
         const m = Math.max(0, Math.min(1, progress))
-        // Grow the corners with the card, then flatten only in the last 10%.
-        const t = Math.max(0, Math.min(1, (m - 0.9) / 0.1))
-        const finish = t * t * (3 - 2 * t)
-        return (startRadius + (displayRadius - startRadius) * m) * (1 - finish)
+        const t = Math.max(0, Math.min(1, (m - 0.85) / 0.15))
+        return startRadius * (1 - t * t * (3 - 2 * t))
     }
     readonly property var appIcons: ({
         settings: { glyph: "settings", top: "#a7adb8", bottom: "#626875" },
@@ -198,6 +197,15 @@ Rectangle {
         about: { glyph: "info", top: "#c38bff", bottom: "#7b3fe4" },
         calendar: { glyph: "calendar", top: "#ffffff", bottom: "#f2f2f2" },
         weather: { glyph: "weather", top: "#5ab0ff", bottom: "#1e6fd9" } })
+    property var iconOverrides: ({})
+    function iconSource(app) { return appPages.indexOf(app) >= 0 ? (iconOverrides[app] || Qt.resolvedUrl("assets/icons/" + app + ".svg")) : "" }
+    function renderedBounds(item) {
+        const a = item.mapToItem(root, 0, 0), b = item.mapToItem(root, item.width, item.height)
+        return Qt.rect(a.x, a.y, b.x - a.x, b.y - a.y)
+    }
+    onReducedMotionChanged: if (reducedMotion) {
+        endGesture(); lockSpring.jump(0); lockDrag = 0; lastFlickSpeed = 0; launchTile = null
+    }
     // Tile whose app card is currently out (launched from it or returning to
     // it). That icon hides while the card covers it, as on iOS.
     property Item launchTile: null
@@ -283,8 +291,15 @@ Rectangle {
     function aimReturn(m, name) {
         const w = returnItem(name)
         if (!w) pagerSpring.jump(1)
+        // Return metadata may change, but never the visible card's pose.
+        const t = tileFor(name)
+        if (!w && !onHome(name)) addHomeItem(name, false)
         m.launchItem = w
-        m.launchPoint = w ? homeCentre(w) : iconPoint(name)
+        const face = w || t.contentItem.children[0]
+        const r = face.mapToItem(homePage, 0, 0)
+        const scale = w ? (w.scale || 1) : 1
+        m.returnRect = Qt.rect(homePage.x + r.x, homePage.y + r.y, face.width * scale, face.height * scale)
+        m.launchPoint = Qt.point(m.returnRect.x + m.returnRect.width / 2, m.returnRect.y + m.returnRect.height / 2)
         launchTile = w || !onHome(name) ? null : tileFor(name)
         return m.launchPoint
     }
@@ -292,7 +307,9 @@ Rectangle {
     function prepareReturn(name) {
         homeEditing = false; hideQuickActions()
         const m = motionFor(name)
-        if (!m.fromIcon || m.morph > 0.98) {
+        if (!m.fromIcon) m.fullGeometry()
+        const widgetSource = m.session && (String(m.session.identity).indexOf("homeWidget_") === 0 || String(m.session.identity).indexOf("todayWidget_") === 0)
+        if (!m.fromIcon || m.morph > 0.98 || (widgetSource && !returnItem(name)) || (m.session && m.session.returnTarget && returnItem(name) !== m.launchItem) || (!m.launchItem && !onHome(name))) {
             aimReturn(m, name)
             m.fromIcon = true
         } else if (!m.launchItem) pagerSpring.jump(1)
@@ -307,10 +324,16 @@ Rectangle {
         if (locked) homeOrigin = Qt.point(width / 2, height / 2)
         if (origin) homeOrigin = origin
         if (appPages.indexOf(name) >= 0) {
+            const m = motionFor(name)
+            const continuing = m.fromIcon && m.active && (m.running || m.morph > 0.004)
             const r = Object.assign({}, widgetReturn)
-            if (source) r[name] = source; else delete r[name]
-            widgetReturn = r
-            motionFor(name).launchItem = source || null
+            if (!continuing) {
+                if (source) r[name] = source; else delete r[name]
+                widgetReturn = r
+                m.launchItem = source || null
+                if (origin) m.capture(source || (launchTile ? launchTile.contentItem.children[0] : null), origin)
+                else m.fullGeometry()
+            }
         }
         entryOrigin = origin || null
         navigate(name)
@@ -372,7 +395,7 @@ Rectangle {
     function ccRow(r) { const d = r * 0.07; return (ccReveal - d) / (1 - d) }
     function ccSettle() {
         if (gesture === "pull" || gesture === "dismiss") return
-        if (page === "quick") ccSpring.go(1, null, 0.5, 0.72)
+        if (page === "quick") ccSpring.go(1, null, 0.42, 1)
         else ccSpring.go(0, null, 0.28, 1)
     }
     onGestureRevealChanged: {
@@ -395,11 +418,14 @@ Rectangle {
     // Spring presets. Same model as iOS: response (s) and damping fraction;
     // fromBounce(duration, bounce) is the WWDC23 parametrisation.
     function fromBounce(duration, bounce) { return { response: duration, damping: 1 - Math.max(0, Math.min(0.9, bounce)) } }
-    readonly property var springSmooth: ({ response: 0.5, damping: 0.88 })
-    readonly property var springSnappy: ({ response: 0.36, damping: 0.92 })
+    // WWDC18: quiet, critically damped motion by default. Gesture-supplied
+    // velocity is retained; bounce is reserved for momentum/landing feedback.
+    readonly property var springSmooth: ({ response: 0.42, damping: 1 })
+    readonly property var springSnappy: ({ response: 0.36, damping: 1 })
     readonly property var springBouncy: ({ response: 0.52, damping: 0.76 })
     readonly property var springLaunch: ({ response: 0.32, damping: 1 })
-    readonly property var springClose: ({ response: 0.38, damping: 0.88 })
+    readonly property var springClose: ({ response: 0.38, damping: 1 })
+    function animationDelta(seconds) { return Number.isFinite(seconds) ? Math.max(0, seconds) : 0 }
     readonly property real coveredZoom: 0.94
     readonly property real unlockZoom: 1.15
     // Home zooms *toward* the viewer as an app opens from it, and back out on close.
@@ -417,16 +443,16 @@ Rectangle {
         }
         if (motion.covered) return spec(springSnappy, { zoom: coveredZoom })
         if (name === "quick")
-            return motion.shown ? spec(springBouncy, { fade: 0.22 })
+            return motion.shown ? spec(springSmooth, { fade: 0.22 })
                                 : spec(springSnappy, { offset: gestureCommit ? motion.offset - 60 : -32, fade: 0.26 })
         if (name === "lock")
             return motion.shown ? spec(springSmooth, { fromOffset: -64 })
                                 : spec({ response: 0.42, damping: 1 }, { offset: -height, fade: 0.5 })
         if (name === "home") {
             if (motion.shown) {
-                if (fromPage === "lock") return spec({ response: 0.6, damping: 0.84 }, { fromZoom: unlockZoom, stagger: true, fade: 0.4 })
+                if (fromPage === "lock") return spec({ response: 0.5, damping: 1 }, { fromZoom: unlockZoom, stagger: true, fade: 0.4 })
                 return spec(springSmooth, { fromZoom: fromPage === "quick" ? coveredZoom : diveZoom,
-                                            stagger: gestureCommit === "home", fade: 0.36 })
+                                             stagger: false, fade: 0.36 })
             }
             return spec(springSmooth, { zoom: page === "lock" ? 1.04 : diveZoom, fade: page === "lock" ? 0.3 : 0.42 })
         }
@@ -527,7 +553,9 @@ Rectangle {
         const gestureSideAtRelease = gestureSide
         lastFlickSpeed = Math.hypot(v, vx)
         const src = motionFor(page), dst = motionFor(target)
+        const geometryVelocity = src.geometryVelocity()
         const pose = {
+            radius: src.cardRadius * src.shownZoom,
             srcZoom: src.shownZoom, srcX: src.shownX, srcY: gestureSourceY, srcVis: src.visibility,
             dstZoom: dst.shownZoom, dstY: gestureTargetY, dstVis: dst.visibility
         }
@@ -541,7 +569,7 @@ Rectangle {
             // axis seeds the springs, so a flick throws it and it curves into
             // the icon rather than starting a canned animation.
             const zoomRate = -homeShrink / homeShrinkSpan * Math.exp(-d / homeShrinkSpan) * v
-            src.kick = { offset: -height / 2 * zoomRate - v, zoom: zoomRate, shiftX: vx, morph: -v / 2400 }
+            src.kick = { offset: -height / 2 * zoomRate - v, zoom: zoomRate, shiftX: vx, morph: -v / 2400, geometry: geometryVelocity, radius: pose.radius }
             dst.kick = { zoom: -(diveZoom - 1) * v / 340 }
         } else if (kind === "back") {
             // Same icon close as home, from the sideways card pose: the flick's
@@ -549,7 +577,7 @@ Rectangle {
             // moving with the finger, curves back and lands on its icon.
             src.launchPoint = homeOrigin; src.fromIcon = true
             const zoomRate = -backShrink / backShrinkSpan * Math.exp(-d / backShrinkSpan) * v
-            src.kick = { shiftX: gestureSideAtRelease * v, zoom: zoomRate, morph: -v / 2400 }
+            src.kick = { shiftX: gestureSideAtRelease * v, zoom: zoomRate, morph: -v / 2400, geometry: geometryVelocity, radius: pose.radius }
             dst.kick = { zoom: -(diveZoom - 1) * v / width }
         } else if (kind === "notify") {
             dst.kick = { offset: v }
@@ -572,7 +600,7 @@ Rectangle {
         if (reducedMotion || Math.abs(gestureDistance) < 0.5) { endGesture(); return }
         cancelFrom = gestureDistance; cancelDx = gestureDx
         gestureSpring.jump(gestureDistance)
-        gestureSpring.go(0, Math.max(-4000, Math.min(4000, velocity || 0)), 0.34, 0.74)
+        gestureSpring.go(0, Math.max(-4000, Math.min(4000, velocity || 0)), 0.34, 1)
     }
     // Elastic return to rest after an uncommitted gesture.
     Spring {
@@ -598,7 +626,12 @@ Rectangle {
     property real lockDrag: 0
     readonly property real unlockPeek: locked && coverReturn === "" ? Math.min(1, -lockDrag / 320) : 0
     readonly property real homeOpacity: Math.max(homeMotion.visibility, unlockPeek)
-    readonly property real homeZoom: unlockPeek > homeMotion.progress ? unlockZoom - (unlockZoom - 1) * unlockPeek : homeMotion.zoom
+    readonly property real sessionDepth: Math.max(0, ...appPages.map(name => {
+        const m = motionFor(name)
+        return m && m.fromIcon && m.active ? Math.max(0, Math.min(1, m.closeProgress)) : 0
+    }))
+    readonly property real homeZoom: unlockPeek > homeMotion.progress ? unlockZoom - (unlockZoom - 1) * unlockPeek
+                                    : sessionDepth > 0 && gesture === "" ? 1 + (diveZoom - 1) * sessionDepth : homeMotion.zoom
     readonly property real homeDepth: homeMotion.shownZoom - 1
     readonly property real appWallpaperBlur: Math.max(0, Math.min(1, homeDepth / (diveZoom - 1)))
     // Quadratic falloff: the lock stays a near-solid sheet for small drags (home is
@@ -677,16 +710,16 @@ Rectangle {
             height: parent.height
             width: Math.max(parent.width, height * aspect)
             x: Math.max(parent.width - width, Math.min(0, parent.width / 2 - width * focusX))
-            source: root.customWallpaper ? root.wallpaperSource : "assets/wallpapers/dreamy-manga-girl.jpg"
+            source: root.customWallpaper ? root.wallpaperSource : "assets/wallpapers/think-different.jpg"
             // Large photos decode at screen resolution, off the UI thread.
-            sourceSize.height: root.customWallpaper ? 2280 : 0
-            asynchronous: root.customWallpaper
+            sourceSize.height: 2280
+            asynchronous: true
             onStatusChanged: if (status === Image.Error && root.customWallpaper) root.wallpaperBroken = true
             fillMode: Image.PreserveAspectCrop
             smooth: true; mipmap: true
         }
         // Night grade: pull the pale cloak down so white labels stay readable.
-        Rectangle { anchors.fill: parent; color: "#0a1240"; opacity: root.customWallpaper ? 0.12 : 0.42 }
+        Rectangle { anchors.fill: parent; color: "#0a1240"; opacity: 0.12 }
         // Depth dim: darkens in step with the dive zoom behind a launching app.
         Rectangle {
             objectName: "wallpaperDim"
@@ -750,8 +783,9 @@ Rectangle {
             onTriggered: {
                 // Closed-form damped harmonic oscillator (iOS-style
                 // response/dampingFraction): exact for any frame time, so the
-                // motion is identical at 60, 90 or 120 Hz and never drifts.
-                const dt = Math.min(Math.max(frameTime, 0), 0.05)
+                // Advance by real elapsed time, including missed frames. The
+                // analytical solution is stable without discarding stall time.
+                const dt = root.animationDelta(frameTime)
                 const w = 2 * Math.PI / Math.max(0.05, spring.response)
                 const z = Math.min(1, Math.max(0.05, spring.damping))
                 const t = spring.target
@@ -811,15 +845,28 @@ Rectangle {
         property point launchPoint: Qt.point(0, 0)
         // The widget this card grows from / closes into (null: an app icon).
         property Item launchItem: null
-        readonly property size launchSize: launchItem ? Qt.size(launchItem.width, launchItem.height)
-                                                      : Qt.size(root.appIconSize, root.appIconSize)
-        // Closing from a gesture pose: the card's on-screen rect at release is
-        // baked into the geometry (zoom/lift/shift reset to identity), so the
-        // card then travels in a straight line from where it was straight into
-        // its icon instead of first drifting with the leftover pose.
+        property var session: null
+        property rect returnRect: Qt.rect(0, 0, root.appIconSize, root.appIconSize)
+        readonly property size launchSize: Qt.size(returnRect.width, returnRect.height)
+        function capture(face, origin) {
+            const r = face ? root.renderedBounds(face) : Qt.rect(origin.x - root.appIconSize / 2, origin.y - root.appIconSize / 2, root.appIconSize, root.appIconSize)
+            session = { identity: face ? face.objectName : name, rect: r, radius: launchItem ? 22 * r.width / face.width : root.iconCornerRadius * r.width / root.appIconSize, face: face, returnTarget: launchItem }
+            returnRect = r; launchPoint = Qt.point(r.x + r.width / 2, r.y + r.height / 2)
+            centerXSpring.jump(launchPoint.x); centerYSpring.jump(launchPoint.y)
+            widthSpring.jump(r.width); heightSpring.jump(r.height)
+            radiusSpring.jump(session.radius)
+        }
+        function fullGeometry() { centerXSpring.jump(root.width / 2); centerYSpring.jump(root.height / 2); widthSpring.jump(root.width); heightSpring.jump(root.height); radiusSpring.jump(0) }
+        function geometryVelocity() { return { x: centerXSpring.velocity, y: centerYSpring.velocity, width: widthSpring.velocity, height: heightSpring.velocity } }
+        // Gesture transforms are folded into shell-space channels on release.
+        // X/Y retain independent momentum; reversal never changes their basis.
         property bool closeBaked: false
         property rect closeFrom: Qt.rect(0, 0, root.width, root.height)
         property real closeRadius: 0
+        property bool roundingOpening: false
+        property real cornerBlendStart: 1
+        readonly property real cornerProgress: Math.max(0, Math.min(1,
+            (cardRect.width - launchSize.width) / Math.max(1, root.width - launchSize.width)))
         // One-shot initial velocities for the next move(), e.g. from a gesture.
         property var kick: ({})
         property real effectiveZoom: zoom
@@ -844,33 +891,15 @@ Rectangle {
         readonly property real shownY: offset * poseBlend + extraY + (gestureSource ? root.gestureSourceY : gestureTarget ? root.gestureTargetY : 0)
         readonly property real visibility: gestureSource ? progress * root.gestureSourceFade
                                          : gestureTarget ? (root.gesture === "notify" ? 1 : Math.max(progress, root.gestureReveal)) : progress
-        readonly property bool morphing: morphSpring.running || morphPosSpring.running || (fromIcon && morph < 0.999)
-        readonly property bool active: shown || progress > 0 || gestureTarget || morphSpring.running || morphPosSpring.running
+        readonly property bool morphing: morphSpring.running || morphPosSpring.running || centerXSpring.running || centerYSpring.running || widthSpring.running || heightSpring.running || (fromIcon && morph < 0.999)
+        readonly property bool active: shown || progress > 0 || gestureTarget || running || (fromIcon && morphTarget === 0 && !landed)
         // App cards: geometry interpolates from the launch icon to full screen.
         readonly property rect cardRect: {
-            const W = root.width, H = root.height, sw = launchSize.width
-            if (!fromIcon) return Qt.rect(0, 0, W, H)
-            // The reference resolves icon proportions almost immediately, then
-            // uniformly scales a tall app card. Keep cropping centered so top
-            // and bottom reveal symmetrically without stretching app content.
-            const m = Math.max(0, morph)
-            const p = morphPos
-            const over = Math.min(0, morph) * 1.5
-            const f = closeBaked ? closeFrom : Qt.rect(0, 0, W, H)
-            const w = (sw + (f.width - sw) * m) * (1 + over)
-            const aspectT = Math.max(0, Math.min(1, (m - 0.025) / 0.18))
-            const aspectMix = aspectT * aspectT * (3 - 2 * aspectT)
-            const startAspect = launchSize.height / sw
-            const h = w * (startAspect + (f.height / f.width - startAspect) * aspectMix)
-            const fx = f.x + f.width / 2, fy = f.y + f.height / 2
-            let cx = launchPoint.x + (fx - launchPoint.x) * p, cy = launchPoint.y + (fy - launchPoint.y) * p
-            if (!closeBaked && m <= 1) {
-                // Early tall-card reveal must not push a dock launch below the
-                // display, or a top-row launch above it and cut off its corners.
-                cx = Math.max(w / 2, Math.min(W - w / 2, cx))
-                cy = Math.max(h / 2, Math.min(H - h / 2, cy))
-            }
-            return Qt.rect(cx - w / 2, cy - h / 2, w, h)
+            // Inward travel leads growth, so a source initially inside the
+            // display stays inside naturally. No clamped pose or derivative
+            // discontinuity during a gesture/reversal.
+            return fromIcon ? Qt.rect(centerXSpring.value - widthSpring.value / 2, centerYSpring.value - heightSpring.value / 2, widthSpring.value, heightSpring.value)
+                            : Qt.rect(0, 0, root.width, root.height)
         }
         // Where the card's centre actually is on screen (after zoom and shift).
         readonly property point screenCentre: {
@@ -881,13 +910,9 @@ Rectangle {
         // Keep rounded, zooming corners until the final 10% of opening.
         // Fully open apps are rectangular; floating gesture cards stay rounded.
         readonly property real cardRadius: {
-            const m = fromIcon ? Math.max(0, Math.min(1, morph)) : 1
-            const startR = launchItem ? 22 : root.iconCornerRadius
             const gestureRound = Math.max(0, Math.min(1, (1 - shownZoom) / 0.15))
-            const fullR = closeBaked ? closeRadius
-                                    : root.displayRadius * gestureRound / Math.max(0.3, shownZoom)
-            const r = closeBaked ? startR + (fullR - startR) * m
-                                 : root.openingCornerRadius(m, startR) + fullR * m
+            const blend = roundingOpening ? Math.min(1, root.openingCornerRadius(cornerProgress, 1) / cornerBlendStart) : 1
+            const r = radiusSpring.value * blend + (gestureSource ? root.displayRadius * gestureRound / Math.max(0.3, shownZoom) : 0)
             return Math.max(0, Math.min(r, cardRect.width / 2, cardRect.height / 2))
         }
         // An icon-launched card is opaque while it morphs (its icon face covers
@@ -900,10 +925,12 @@ Rectangle {
         // (see AppTile), so there is no slow creep over the last pixels.
         // A widget has no landing squish to hide the hand-off, so it waits
         // until the card is (nearly) pixel-exact on it.
-        readonly property bool landed: morphSpring.target === 0 && fromIcon && morph <= (launchItem ? 0.008 : 0.03)
-                                       && Math.hypot(screenCentre.x - launchPoint.x, screenCentre.y - launchPoint.y) < (launchItem ? 3 : 16)
-        readonly property real cardOpacity: fromIcon && (selected || morphing)
-                                            ? (morphSpring.target === 0 ? (landed ? 0 : 1) : Math.min(1, morph * 40))
+        readonly property bool landed: morphSpring.target === 0 && fromIcon && !running
+                                       && Math.hypot(screenCentre.x - launchPoint.x, screenCentre.y - launchPoint.y) < 0.5
+                                       && Math.abs(cardRect.width * shownZoom - launchSize.width) < 0.5
+                                       && Math.abs(cardRect.height * shownZoom - launchSize.height) < 0.5
+        readonly property real cardOpacity: fromIcon
+                                            ? (morphSpring.target === 0 ? (landed ? 0 : 1) : 1)
                                             : Math.min(1, visibility * 1.6)
         readonly property var transforms: [zoomTransform, slideTransform]
         Scale {
@@ -919,13 +946,21 @@ Rectangle {
         Spring { id: shiftSpring; precision: 0.1; onRested: motion.restCheck() }
         Spring { id: morphSpring; value: 1; target: 1; precision: 0.0008; onRested: motion.restCheck() }
         Spring { id: morphPosSpring; value: 1; target: 1; precision: 0.0008; onRested: motion.restCheck() }
-        readonly property var springs: [progressSpring, offsetSpring, zoomSpring, shiftSpring, morphSpring, morphPosSpring]
+        Spring { id: centerXSpring; precision: 0.05; onRested: motion.restCheck() }
+        Spring { id: centerYSpring; precision: 0.05; onRested: motion.restCheck() }
+        Spring { id: widthSpring; value: root.width; precision: 0.05; onRested: motion.restCheck() }
+        Spring { id: heightSpring; value: root.height; precision: 0.05; onRested: motion.restCheck() }
+        Spring { id: radiusSpring; precision: 0.01; onRested: motion.restCheck() }
+        readonly property var springs: [progressSpring, offsetSpring, zoomSpring, shiftSpring, morphSpring, morphPosSpring, centerXSpring, centerYSpring, widthSpring, heightSpring, radiusSpring]
         readonly property bool running: progressSpring.running || offsetSpring.running || zoomSpring.running
-                                        || shiftSpring.running || morphSpring.running || morphPosSpring.running
+                                        || shiftSpring.running || morphSpring.running || morphPosSpring.running || centerXSpring.running || centerYSpring.running || widthSpring.running || heightSpring.running || radiusSpring.running
         visible: false
         Component.onCompleted: progressSpring.jump(selected ? 1 : 0)
         // A page that left sideways returns to its rest position once hidden.
-        function restCheck() { if (!shown && !running && shiftX !== 0) shiftSpring.jump(0) }
+        function restCheck() {
+            if (!running && selected && fromIcon) radiusSpring.jump(0)
+            if (!shown && !running && shiftX !== 0) shiftSpring.jump(0)
+        }
         function travelStop() { for (const sp of springs) sp.stop() }
         function settle() {
             progressSpring.jump(selected ? 1 : 0)
@@ -934,22 +969,13 @@ Rectangle {
             zoomSpring.jump(covered ? root.coveredZoom : 1)
             morphSpring.jump(fromIcon && !shown ? 0 : 1)
             morphPosSpring.jump(morph)
+            centerXSpring.jump(shown ? root.width / 2 : launchPoint.x)
+            centerYSpring.jump(shown ? root.height / 2 : launchPoint.y)
+            widthSpring.jump(shown ? root.width : launchSize.width)
+            heightSpring.jump(shown ? root.height : launchSize.height)
+            radiusSpring.jump(shown ? 0 : launchItem ? 22 : root.iconCornerRadius)
             closeBaked = false
             kick = {}
-        }
-        function unbake() {
-            const W = root.width, H = root.height, s = launchSize.width, f = closeFrom, r = cardRect
-            const L = launchPoint, cx = r.x + r.width / 2, cy = r.y + r.height / 2
-            const fx = f.x + f.width / 2, fy = f.y + f.height / 2
-            const useY = Math.abs(H / 2 - L.y) > Math.abs(W / 2 - L.x)
-            const span = useY ? H / 2 - L.y : W / 2 - L.x
-            const oldSpan = useY ? fy - L.y : fx - L.x
-            const vm = morphSpring.velocity * (f.width - s) / (W - s)
-            const vp = Math.abs(span) > 1 ? morphPosSpring.velocity * oldSpan / span : 0
-            closeBaked = false
-            morphSpring.jump(Math.max(0, Math.min(1, (r.width - s) / (W - s))))
-            morphPosSpring.jump(Math.abs(span) > 1 ? Math.max(-0.2, Math.min(1.2, ((useY ? cy - L.y : cx - L.x)) / span)) : 1)
-            morphSpring.velocity = vm; morphPosSpring.velocity = vp
         }
         function move() {
             if (root.reducedMotion) { settle(); return }
@@ -957,6 +983,11 @@ Rectangle {
             const k = kick
             kick = {}
             const closing = spec.morph === 0 && fromIcon
+            if (closing && roundingOpening) {
+                const currentRadius = radiusSpring.value * root.openingCornerRadius(cornerProgress, 1) / cornerBlendStart
+                roundingOpening = false
+                radiusSpring.jump(currentRadius)
+            }
             if (closing && (Math.abs(zoom - 1) > 0.002 || Math.abs(offset) > 0.5 || Math.abs(shiftX) > 0.5)) {
                 const r = cardRect, z = shownZoom, o = zoomOrigin
                 // Convert gesture velocity into the baked rect's size and
@@ -964,10 +995,18 @@ Rectangle {
                 // the flick's zoom/translation momentum is silently discarded.
                 const centerX = r.x + r.width / 2, centerY = r.y + r.height / 2
                 const zoomRate = k.zoom || 0
-                const velocityX = (centerX - o.x) * zoomRate + (k.shiftX || 0)
-                const velocityY = (centerY - o.y) * zoomRate + (k.offset || 0)
-                closeRadius = cardRadius * z
+                const g = k.geometry || geometryVelocity()
+                const velocityX = g.x * z + (centerX - o.x) * zoomRate + (k.shiftX || 0)
+                const velocityY = g.y * z + (centerY - o.y) * zoomRate + (k.offset || 0)
+                const velocityWidth = g.width * z + r.width * zoomRate
+                const velocityHeight = g.height * z + r.height * zoomRate
+                closeRadius = k.radius !== undefined ? k.radius : cardRadius * z
+                radiusSpring.jump(closeRadius)
                 closeFrom = Qt.rect(o.x + (r.x - o.x) * z + shownX, o.y + (r.y - o.y) * z + shownY, r.width * z, r.height * z)
+                centerXSpring.jump(closeFrom.x + closeFrom.width / 2); centerYSpring.jump(closeFrom.y + closeFrom.height / 2)
+                widthSpring.jump(closeFrom.width); heightSpring.jump(closeFrom.height)
+                k.centerX = velocityX; k.centerY = velocityY
+                k.width = velocityWidth; k.height = velocityHeight
                 const dx = closeFrom.x + closeFrom.width / 2 - launchPoint.x
                 const dy = closeFrom.y + closeFrom.height / 2 - launchPoint.y
                 const distanceSquared = dx * dx + dy * dy
@@ -979,11 +1018,9 @@ Rectangle {
                 morphSpring.jump(1); morphPosSpring.jump(1)
                 delete k.zoom; delete k.offset; delete k.shiftX
             }
-            // Reopened mid-close: un-bake the release rect, re-expressing the
-            // card's current on-screen rect (and speed) against the full screen,
-            // so it grows from where it is to full size instead of to the old
-            // gesture pose.
-            if (!closing && closeBaked) unbake()
+            // Reopening changes only targets; the shell-space pose stays intact.
+            // A reversed return retains its baked shell-space geometry; do not
+            // suddenly reapply opening bounds to an in-flight gesture pose.
             if (shown && progress === 0) {
                 shiftSpring.jump(0)
                 offsetSpring.jump(spec.fromOffset)
@@ -1001,15 +1038,32 @@ Rectangle {
             zoomSpring.go(spec.zoom, k.zoom, spec.response, spec.damping)
             shiftSpring.go(spec.shiftX, k.shiftX, spec.response, spec.damping)
             if (closing) {
-                // Shrink first, then settle the small card onto its icon. Both
-                // springs start immediately and retain release momentum, but
-                // size responds faster than placement (no timed phase switch).
-                morphSpring.go(0, k.morph, spec.response * 0.65, spec.damping)
-                morphPosSpring.go(0, k.morphPos, spec.response * 1.15, 1)
+                // One response for return geometry: no early shrink followed
+                // by a separate small-card flight into the source.
+                morphSpring.go(0, k.morph, spec.response, spec.damping)
+                morphPosSpring.go(0, k.morphPos, spec.response, 1)
             } else {
                 morphSpring.go(spec.morph, k.morph, spec.response, spec.damping)
-                // Opening: position a touch faster and better damped than size.
-                morphPosSpring.go(spec.morph, k.morph, spec.response * 0.9, Math.min(1, spec.damping + 0.08))
+                // Progress remains public for face handoff and landing tests.
+                morphPosSpring.go(spec.morph, k.morphPos, spec.response * 0.8, 1)
+            }
+            if (fromIcon) {
+                // Initialize only after the launch source and geometry are in
+                // place. Stale fullscreen progress must not amplify rounding.
+                if (!closing && !roundingOpening) {
+                    cornerBlendStart = Math.max(0.000001, root.openingCornerRadius(cornerProgress, 1))
+                    roundingOpening = true
+                }
+                // Opening holds the captured (or reversed) radius in pixels.
+                // Flatten only when every fullscreen channel has handed off.
+                if (closing) radiusSpring.go(launchItem ? 22 : root.iconCornerRadius, null, spec.response, 1)
+                else radiusSpring.jump(radiusSpring.value)
+                // Reference iOS 18: small card travels inward before growing
+                // fully. Mirrored X/Y offsets give source-dependent edge curves.
+                centerXSpring.go(closing ? launchPoint.x : root.width / 2, k.centerX, spec.response * (closing ? 1 : 0.8), 1)
+                centerYSpring.go(closing ? launchPoint.y : root.height / 2, k.centerY, spec.response * (closing ? 1 : 0.8), 1)
+                widthSpring.go(closing ? launchSize.width : root.width, k.width, spec.response, spec.damping)
+                heightSpring.go(closing ? launchSize.height : root.height, k.height, spec.response, spec.damping)
             }
         }
         onShownChanged: move()
@@ -1017,6 +1071,9 @@ Rectangle {
         Connections {
             target: root
             function onReducedMotionChanged() { if (root.reducedMotion) motion.settle() }
+            function onHomeOrderChanged() {
+                if (motion.fromIcon && motion.morphTarget === 0 && motion.active) { root.aimReturn(motion, motion.name); motion.move() }
+            }
         }
     }
     // Simultaneous arrival: every item in a group starts at once, displaced
@@ -1072,7 +1129,7 @@ Rectangle {
         property alias value: pressSpring.value
         visible: false
         Spring { id: pressSpring; value: 1; target: 1; precision: 0.0005 }
-        onDownChanged: down ? pressSpring.go(depth, null, 0.16, 1) : pressSpring.go(1, null, 0.42, 0.5)
+        onDownChanged: root.reducedMotion ? pressSpring.jump(1) : down ? pressSpring.go(depth, null, 0.16, 1) : pressSpring.go(1, null, 0.24, 0.8)
         Connections {
             target: root
             function onReducedMotionChanged() { if (root.reducedMotion) pressSpring.jump(1) }
@@ -1100,14 +1157,19 @@ Rectangle {
         id: card
         required property string name
         property color surfaceColor: root.backgroundColor
-        readonly property real fill: cardMotion.fromIcon ? Math.max(0, Math.min(1, (cardMotion.morph - 0.025) / 0.18)) : 1
+        // Artwork and content belong to the same opaque surface. Drive the
+        // blend from rendered size, not an independent visibility spring.
+        readonly property real surfaceProgress: cardMotion.fromIcon
+            ? Math.max(0, Math.min(1, (pose.width - cardMotion.launchSize.width) / Math.max(1, root.width - cardMotion.launchSize.width))) : 1
+        readonly property real revealProgress: Math.min(1, surfaceProgress / 0.25)
+        readonly property real fill: revealProgress * revealProgress * (3 - 2 * revealProgress)
         readonly property alias motion: cardMotion
         readonly property real faceOpacity: cardMotion.fromIcon ? 1 - fill : 0
         default property alias content: inner.data
         readonly property rect pose: cardMotion.cardRect
         x: pose.x; y: pose.y; width: pose.width; height: pose.height
         z: cardMotion.selected ? 1.5 : 0.5
-        color: Qt.rgba(surfaceColor.r, surfaceColor.g, surfaceColor.b, fill)
+        color: "transparent"
         radius: cardMotion.cardRadius
         clip: true
         layer.enabled: root.blurWarm && cardMotion.shown
@@ -1121,12 +1183,25 @@ Rectangle {
         // and the icon/widget face would paint square corners over the
         // rounded card. While the card has any corner radius its whole body
         // is masked to the rounded shape (off at full screen: no cost then).
-        Rectangle {
+        Item {
             id: cardMask
+            objectName: card.name + "CardMask"
             anchors.fill: parent
-            radius: card.radius
             visible: false
             layer.enabled: body.layer.enabled
+            readonly property real iconBlend: cardMotion.launchItem ? 0 : 1 - Math.min(1, card.surfaceProgress / 0.12)
+            Rectangle { anchors.fill: parent; radius: card.radius; opacity: 1 - cardMask.iconBlend; color: "white" }
+            Shape {
+                anchors.fill: parent
+                opacity: cardMask.iconBlend
+                preferredRendererType: Shape.CurveRenderer
+                ShapePath {
+                    strokeWidth: -1
+                    scale: Qt.size(cardMask.width, cardMask.height)
+                    fillColor: "white"
+                    PathSvg { path: root.squirclePath }
+                }
+            }
         }
         Item {
             id: body
@@ -1144,13 +1219,28 @@ Rectangle {
                 maskSpreadAtMin: 1.0
                 autoPaddingEnabled: false
             }
+            Rectangle { objectName: card.name + "Surface"; anchors.fill: parent; color: card.surfaceColor }
         Item {
             id: inner
+            objectName: card.name + "Content"
             width: root.width; height: root.height
             transformOrigin: Item.TopLeft
             scale: card.width / root.width
             y: (card.height - root.height * scale) / 2
             opacity: card.fill
+        }
+        ShaderEffectSource {
+            id: widgetFace
+            objectName: card.name + "WidgetFace"
+            anchors.centerIn: parent
+            readonly property real fitScale: sourceItem ? Math.min(card.width / Math.max(1, sourceItem.width), card.height / Math.max(1, sourceItem.height)) : 1
+            width: sourceItem ? sourceItem.width * fitScale : 0
+            height: sourceItem ? sourceItem.height * fitScale : 0
+            sourceItem: cardMotion.launchItem
+            live: true
+            hideSource: !root.reducedMotion && sourceItem !== null && card.visible && cardMotion.fromIcon && !cardMotion.landed
+            opacity: sourceItem ? card.faceOpacity : 0
+            visible: sourceItem !== null
         }
         }
         // The original icon is already masked to its continuous corners. Keep
@@ -1167,15 +1257,6 @@ Rectangle {
         // Launched from a widget: the card's face *is* that widget (a live
         // copy), and the real widget is hidden while the card is out, so the
         // widget itself grows into the app and shrinks back into its slot.
-        ShaderEffectSource {
-            objectName: card.name + "WidgetFace"
-            anchors.fill: parent
-            sourceItem: cardMotion.launchItem
-            live: true
-            hideSource: sourceItem !== null && card.visible && cardMotion.fromIcon && !cardMotion.landed
-            opacity: sourceItem ? card.faceOpacity : 0
-            visible: sourceItem !== null
-        }
     }
     component Copy: Text {
         color: root.foreground
@@ -1429,7 +1510,7 @@ Rectangle {
         // clipped to the squircle; the press dim is drawn on the same shape.
         Image {
             anchors.fill: parent
-            source: "assets/icons/" + appIcon.app + ".svg"
+            source: root.iconSource(appIcon.app)
             sourceSize.width: 192; sourceSize.height: 192
             smooth: true; mipmap: true
         }
@@ -1462,7 +1543,7 @@ Rectangle {
         property string destination
         // An app card is flying back into the dock: the dock is its target, so
         // it stays put (no radial fly-in) and the card lands on a still icon.
-        pinArrival: root.dockReturning
+        pinArrival: root.dockReturning || launchedHere
         property bool dock: false
         readonly property real iconSize: root.appIconSize
         // Icon centre in tile coordinates: where the app card grows from.
@@ -1524,7 +1605,7 @@ Rectangle {
         readonly property PageMotion appMotion: root.motionFor(destination)
         readonly property bool launchedHere: root.launchTile === appTile && appMotion.fromIcon
                                              && (appMotion.active || appMotion.closeProgress > 0.07)
-        readonly property real cover: launchedHere && !appMotion.landed && (appMotion.morphTarget !== 0 || appMotion.closeProgress > 0.004) ? 1 : 0
+        readonly property real cover: launchedHere && !appMotion.landed ? 1 : 0
         // Landing: every landing gets a small, clearly visible squish-and-spring
         // (a minimum dip even at ~zero speed), like iOS settling an icon. The
         // card's shrinking speed adds to the dip and is capped so a fast flick
@@ -1553,17 +1634,9 @@ Rectangle {
         onCardHomeChanged: {
             if (!cardHome || landed) return
             landed = true
-            // Continue the card exactly: start at its size and its offset from
-            // the slot, moving at its speed, then spring home with a soft dip.
-            const c = appMotion.screenCentre
-            const home = appTile.mapToItem(root, appTile.iconCenter.x, appTile.iconCenter.y)
-            const startScale = appMotion.cardRect.width * appMotion.shownZoom / appTile.iconSize
-            landSpring.jump(startScale)
-            landSpring.go(1, -0.35 - Math.min(0.2, root.lastFlickSpeed / 12000), 0.28, 0.78)
-            // approach is px per frame (smoothed); ~60 frames per second.
-            const vx = Math.max(-500, Math.min(500, approachX * 60)), vy = Math.max(-500, Math.min(500, approachY * 60))
-            landX.jump(c.x - home.x); landX.go(0, vx, 0.26, 0.72)
-            landY.jump(c.y - home.y); landY.go(0, vy, 0.26, 0.72)
+            // No second animation owner: reveal only after the moving surface
+            // has settled at the exact source geometry.
+            landSpring.jump(1); landX.jump(0); landY.jump(0)
             root.lastFlickSpeed = 0
         }
         Spring { id: landSpring; value: 1; target: 1; precision: 0.0005 }
@@ -1986,6 +2059,8 @@ Rectangle {
                             timerRunning: clockView.timerActive; timerText: clockView.fmtTimer(clockView.timerRemaining)
                             timerFraction: clockView.timerTotal > 0 ? 1 - clockView.timerRemaining / clockView.timerTotal : 0
                             pressed: todayTap.pressed
+                            scale: todayPress.value
+                            PressMotion { id: todayPress; down: todayWidget.pressed; depth: 0.95 }
                             TapHandler { id: todayTap; onTapped: root.launchFrom(root.widgetApp[todayWidget.kind], todayWidget) }
                         }
                     }
@@ -2030,7 +2105,9 @@ Rectangle {
                 Behavior on y { enabled: !widgetDrag.active && root.homeEditing; SpringAnimation { spring: 4; damping: 0.42 } }
                 rotation: root.homeEditing && !widgetDrag.active ? 1.0 * Math.sin(root.wiggleT * 19 + kind.length) : 0
                 opacity: widgetIn.value
-                Arrival { id: widgetIn; page: "home" }
+                Arrival { id: widgetIn; page: "home"; pinned: !root.reducedMotion && root.returnItem(root.widgetApp[widgetCell.kind]) === widgetCell && root.motionFor(root.widgetApp[widgetCell.kind]).fromIcon }
+                scale: widgetPress.value
+                PressMotion { id: widgetPress; down: widgetTap.pressed && !root.homeEditing; depth: 0.95 }
                 transform: Translate { x: widgetIn.dx * widgetIn.pull; y: widgetIn.dy * widgetIn.pull }
                 HomeWidget {
                     id: homeWidgetFace
@@ -2095,15 +2172,13 @@ Rectangle {
                 Rectangle { required property int index; width: 7; height: 7; radius: 3.5
                             color: Qt.rgba(1, 1, 1, Math.abs(index - pagerSpring.value) < 0.5 ? 1 : 0.4) } }
         }
-        // Full-width dock on frosted glass.
-        Rectangle {
+        // Bottom app row: no decorative backdrop.
+        Item {
             id: homeDock
+            objectName: "homeDock"
             y: parent.height - height; x: -8
-            width: parent.width + 16; height: 84; radius: 34
-            color: "transparent"
-            border.width: 1; border.color: "#2effffff"
+            width: parent.width + 16; height: 84
             opacity: homeDockIn.pinned ? 1 : homeDockIn.value
-            Frost { anchors.fill: parent; radius: parent.radius; tint: "#2effffff"; z: -1 }
             Row {
                 id: dockRow
                 anchors.centerIn: parent; spacing: 24
@@ -2250,7 +2325,7 @@ Rectangle {
     function openLauncher(mode, velocity) {
         if (page !== "home" || locked) return
         launcherMode = mode
-        launcherSpring.go(1, velocity || 0, 0.42, 0.8)
+        launcherSpring.go(1, velocity || 0, 0.38, 1)
         if (mode === "search") Qt.callLater(() => launcherField.forceActiveFocus())
     }
     function closeLauncher(velocity) {
@@ -2366,7 +2441,7 @@ Rectangle {
         Rectangle {
             id: launcherBar
             x: 16; width: parent.width - 32; height: 46; radius: 23
-            y: launcher.drawer ? drawerSheet.y + 18 : 44 + 56 * root.launcherReveal - 56
+            y: launcher.drawer ? drawerSheet.y + 18 : root.height - 300 + 40 * (1 - launcher.r)
             opacity: launcher.drawer ? 1 : launcher.r
             scale: launcher.drawer ? 1 : 0.92 + 0.08 * launcher.r
             color: "#33ffffff"
@@ -2390,17 +2465,33 @@ Rectangle {
             objectName: "launcherResults"
             visible: !launcher.drawer
             x: 16; width: parent.width - 32
-            y: launcherBar.y + 64 + 24 * (1 - launcher.r)
+            y: 62 + 24 * (1 - launcher.r)
             opacity: Math.max(0, (launcher.r - 0.3) / 0.7)
             spacing: 6
             Copy { text: root.launcherQuery === "" ? "Suggestions" : "Results"; color: "#b3ffffff"; font.pixelSize: 13; font.weight: Font.DemiBold; leftPadding: 4 }
+            Grid {
+                visible: root.launcherQuery === ""
+                width: parent.width; columns: 4; spacing: 8
+                Repeater {
+                    model: root.appPages.slice(0, 8)
+                    delegate: Item {
+                        id: suggestion
+                        required property string modelData
+                        width: (parent.width - 24) / 4; height: 86
+                        AppIcon { id: suggestionIcon; app: suggestion.modelData; size: 48; anchors.horizontalCenter: parent.horizontalCenter; y: 4 }
+                        Copy { anchors.horizontalCenter: parent.horizontalCenter; y: 58; text: suggestion.modelData.charAt(0).toUpperCase() + suggestion.modelData.slice(1); font.pixelSize: 11; color: "white" }
+                        TapHandler { onTapped: root.launchFromLauncher(suggestion.modelData, suggestionIcon) }
+                    }
+                }
+            }
             Repeater {
                 model: root.searchResults(root.launcherQuery)
                 delegate: Rectangle {
                     id: hit
                     required property var modelData
                     objectName: "launcherHit_" + modelData.app
-                    width: parent.width; height: 60; radius: 18
+                    visible: root.launcherQuery !== ""
+                    width: parent.width; height: visible ? 60 : 0; radius: 18
                     color: hitTap.pressed ? "#33ffffff" : "#1fffffff"
                     AppIcon { id: hitIcon; app: hit.modelData.app; size: 40; x: 10; anchors.verticalCenter: parent.verticalCenter }
                     Column {
@@ -2409,6 +2500,45 @@ Rectangle {
                         Copy { width: parent.width; text: hit.modelData.detail; color: "#b3ffffff"; font.pixelSize: 12; elide: Text.ElideRight }
                     }
                     TapHandler { id: hitTap; onTapped: root.launchFromLauncher(hit.modelData.app, hitIcon) }
+                }
+            }
+        }
+        Rectangle {
+            id: searchKeyboard
+            objectName: "searchKeyboard"
+            visible: !launcher.drawer
+            x: 0; width: parent.width; height: 238
+            y: root.height - height + height * (1 - launcher.r)
+            opacity: launcher.r
+            color: "#da30343b"
+            // Keys do not steal search focus; physical typing remains enabled.
+            Column {
+                x: 6; y: 12; width: parent.width - 12; spacing: 10
+                Repeater {
+                    model: ["qwertyuiop", "asdfghjkl", "zxcvbnm"]
+                    delegate: Row {
+                        required property string modelData
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        spacing: 5
+                        Repeater {
+                            model: parent.modelData.split("")
+                            delegate: Button {
+                                required property string modelData
+                                objectName: "searchKey_" + modelData
+                                width: 29; height: 40; text: modelData
+                                focusPolicy: Qt.NoFocus
+                                background: Rectangle { radius: 6; color: parent.down ? "#89919e" : "#636a76" }
+                                contentItem: Text { text: parent.text; color: "white"; font.pixelSize: 20; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                                onClicked: { root.launcherQuery += modelData; launcherField.forceActiveFocus() }
+                            }
+                        }
+                    }
+                }
+                Row {
+                    anchors.horizontalCenter: parent.horizontalCenter; spacing: 8
+                    Button { objectName: "searchKey_backspace"; text: "⌫"; width: 62; height: 40; focusPolicy: Qt.NoFocus; onClicked: root.launcherQuery = root.launcherQuery.slice(0, -1) }
+                    Button { objectName: "searchKey_space"; text: "space"; width: 160; height: 40; focusPolicy: Qt.NoFocus; onClicked: root.launcherQuery += " " }
+                    Button { objectName: "searchKey_search"; text: "Search"; width: 76; height: 40; focusPolicy: Qt.NoFocus; onClicked: { const hits = root.searchResults(root.launcherQuery); if (hits.length) root.launchFromLauncher(hits[0].app, launcherBar) } }
                 }
             }
         }
@@ -2675,7 +2805,7 @@ Rectangle {
                     width: parent.width; color: root.muted; lineHeight: 1.5
                     text: root.customWallpaper
                           ? "Home wallpaper: your own image (" + decodeURIComponent(root.wallpaperSource.toString().split("/").pop()) + "), read from disk at runtime. It is not bundled with okemOS."
-                          : "Home wallpaper: \u201cVertr\u00e4umtes anime girl\u201d by Sandra H\u00f6fer, CC BY-SA 3.0, via Wikimedia Commons (cropped and dimmed at display time)."
+                          : "Home wallpaper: Think Different, supplied by the project owner; bundled unmodified and cropped only at display time. Creator and license not provided."
                 }
                 Copy { width: parent.width; text: "App and system glyphs from the Adwaita icon theme (CC BY-SA 3.0 / LGPL-3.0)."; color: root.muted; lineHeight: 1.5 }
                 Copy { width: parent.width; text: "Original blue-mist mountain lock screen. Stacked live time interprets a visual reference, not a pixel copy. No Xiaomi branding or proprietary assets."; color: root.muted; lineHeight: 1.5 }

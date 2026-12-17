@@ -7,6 +7,7 @@ ApplicationWindow {
     property string startPage: "lock"
     property url wallpaperSource
     property real wallpaperFocus: 0.5
+    property var iconOverrides: ({})
     visible: true
     width: Math.round(360 * windowScale)
     height: Math.round(760 * windowScale)
@@ -25,6 +26,7 @@ ApplicationWindow {
         page: window.startPage
         wallpaperSource: window.wallpaperSource
         wallpaperFocus: window.wallpaperFocus
+        iconOverrides: window.iconOverrides
     }
     // The simulated display is a full rectangle, without a phone-corner mask.
 }
