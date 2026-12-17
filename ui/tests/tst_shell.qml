@@ -61,6 +61,25 @@ TestCase {
         compare(shell.iconSource("unknown"), "")
         shell.iconOverrides = ({})
     }
+    function test_searchUsesOneFieldAndTappedLaunchSource() {
+        unlock(); shell.reducedMotion = false
+        const field = findChild(shell, "launcherField")
+        verify(field.visible && field.parent.visible, "Same search field exists on Home")
+        shell.openLauncher("search"); wait(80)
+        compare(findChild(shell, "launcherField"), field)
+        const before = field.parent.y
+        shell.closeLauncher()
+        fuzzyCompare(field.parent.y, before, 0.5, "Reversal does not recreate or jump the search field")
+        shell.openLauncher("search"); tryCompare(shell, "launcherReveal", 1, 2000)
+        const icon = findChild(shell, "searchSuggestionIcon_clock")
+        verify(icon !== null)
+        const r = shell.renderedBounds(icon)
+        shell.launchFromLauncher("clock", icon)
+        const m = shell.motionFor("clock")
+        compare(m.session.face, icon, "Tapped suggestion owns launch visual")
+        fuzzyCompare(m.cardRect.width, r.width, 0.5, "Capture actual suggestion width")
+        settled("clock")
+    }
     function test_searchTouchKeyboardAndWeatherSummary() {
         unlock()
         const weather = findChild(shell, "homeWidget_weather")

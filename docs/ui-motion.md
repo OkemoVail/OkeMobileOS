@@ -83,6 +83,18 @@ outside this repository in the owner's local personal-icon directory, not
 bundled or licensed as project assets. The uploader restricts them to personal
 use and disclaims copyright ownership.
 
+## Shared-element ownership
+
+Home Search and expanded Search are one persistent field hosted above Home.
+Its geometry and typography follow the same launcher progress on open, close,
+and reversal; the old pill is a geometry anchor only, not a competing visual.
+Launching a search suggestion captures the actual tapped item, not the Home
+tile. An external-icon session uses a live source surface with source hiding;
+regular Home launches retain the existing canonical icon face and ownership.
+Widget launches retain their original live source inside the common card mask.
+This is shared-surface continuity, not automatic matching of every internal
+label across widget/app layouts. Those labels still use the content blend.
+
 The bottom app row is an unpainted `Item` named `homeDock`: no fill, border or
 frost. Its dimensions, row, tiles, arrival behavior and gesture bar remain.
 Image URLs are centrally allowlisted against named apps; empty or unknown

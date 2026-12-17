@@ -198,6 +198,7 @@ Rectangle {
         calendar: { glyph: "calendar", top: "#ffffff", bottom: "#f2f2f2" },
         weather: { glyph: "weather", top: "#5ab0ff", bottom: "#1e6fd9" } })
     property var iconOverrides: ({})
+    property Item entryFace: null
     function iconSource(app) { return appPages.indexOf(app) >= 0 ? (iconOverrides[app] || Qt.resolvedUrl("assets/icons/" + app + ".svg")) : "" }
     function renderedBounds(item) {
         const a = item.mapToItem(root, 0, 0), b = item.mapToItem(root, item.width, item.height)
@@ -331,7 +332,7 @@ Rectangle {
                 if (source) r[name] = source; else delete r[name]
                 widgetReturn = r
                 m.launchItem = source || null
-                if (origin) m.capture(source || (launchTile ? launchTile.contentItem.children[0] : null), origin)
+                if (origin) m.capture(source || entryFace || (launchTile ? launchTile.contentItem.children[0] : null), origin)
                 else m.fullGeometry()
             }
         }
@@ -850,7 +851,7 @@ Rectangle {
         readonly property size launchSize: Qt.size(returnRect.width, returnRect.height)
         function capture(face, origin) {
             const r = face ? root.renderedBounds(face) : Qt.rect(origin.x - root.appIconSize / 2, origin.y - root.appIconSize / 2, root.appIconSize, root.appIconSize)
-            session = { identity: face ? face.objectName : name, rect: r, radius: launchItem ? 22 * r.width / face.width : root.iconCornerRadius * r.width / root.appIconSize, face: face, returnTarget: launchItem }
+            session = { identity: face ? face.objectName : name, rect: r, radius: launchItem ? 22 * r.width / face.width : root.iconCornerRadius * r.width / root.appIconSize, face: face, returnTarget: launchItem, externalIcon: root.entryFace !== null }
             returnRect = r; launchPoint = Qt.point(r.x + r.width / 2, r.y + r.height / 2)
             centerXSpring.jump(launchPoint.x); centerYSpring.jump(launchPoint.y)
             widthSpring.jump(r.width); heightSpring.jump(r.height)
@@ -1246,12 +1247,22 @@ Rectangle {
         // The original icon is already masked to its continuous corners. Keep
         // it outside the app-content mask so a circular card mask cannot trim
         // its silhouette during the handoff.
+        ShaderEffectSource {
+            objectName: card.name + "SharedIconFace"
+            anchors.centerIn: parent
+            width: Math.min(card.width, card.height); height: width
+            sourceItem: !cardMotion.launchItem && cardMotion.session && cardMotion.session.externalIcon ? cardMotion.session.face : null
+            live: true
+            hideSource: !root.reducedMotion && sourceItem !== null && card.visible && cardMotion.fromIcon && !cardMotion.landed
+            opacity: sourceItem ? card.faceOpacity : 0
+            visible: sourceItem !== null
+        }
         AppIcon {
             objectName: card.name + "IconFace"
             anchors.centerIn: parent
             size: Math.min(card.width, card.height)
             app: card.name
-            opacity: cardMotion.launchItem ? 0 : card.faceOpacity
+            opacity: cardMotion.launchItem || (cardMotion.session && cardMotion.session.externalIcon) ? 0 : card.faceOpacity
             visible: opacity > 0
         }
         // Launched from a widget: the card's face *is* that widget (a live
@@ -2155,7 +2166,7 @@ Rectangle {
             anchors.horizontalCenter: parent.horizontalCenter
             y: homeDock.y - 40; width: 92; height: 28; radius: 14
             color: "transparent"
-            opacity: (homeDockIn.pinned ? 1 : homeDockIn.value) * (pagerSpring.running || homeSwipeSurface.pager || root.homeEditing ? 0 : 1)
+            opacity: 0 // Geometry anchor only; the persistent search field owns its visual.
             Frost { anchors.fill: parent; radius: parent.radius; tint: "#30ffffff"; z: -1 }
             Row {
                 anchors.centerIn: parent; spacing: 5
@@ -2337,8 +2348,10 @@ Rectangle {
     function launchFromLauncher(app, item) {
         const p = item.mapToItem(root, item.width / 2, item.height / 2)
         launchTile = tileFor(app)
-        launcherSpring.go(0, 0, 0.2, 1)
+        entryFace = item
         openPage(app, p)
+        entryFace = null
+        launcherSpring.go(0, null, 0.2, 1)
     }
     // Swipe surface on home (below the dock and edges, which keep their gestures).
     Item {
@@ -2440,20 +2453,29 @@ Rectangle {
         // Search field: drops from the top (search) or rides with the drawer.
         Rectangle {
             id: launcherBar
-            x: 16; width: parent.width - 32; height: 46; radius: 23
-            y: launcher.drawer ? drawerSheet.y + 18 : root.height - 300 + 40 * (1 - launcher.r)
-            opacity: launcher.drawer ? 1 : launcher.r
-            scale: launcher.drawer ? 1 : 0.92 + 0.08 * launcher.r
+            parent: root
+            z: 2.6
+            readonly property real sharedProgress: Math.max(0, Math.min(1, root.launcherReveal))
+            readonly property point homePosition: homeSearchPill.mapToItem(root, 0, 0)
+            visible: !root.locked && !root.homeEditing && (root.page === "home" || root.launcherMode !== "")
+            x: launcher.drawer ? 16 : homePosition.x + (16 - homePosition.x) * sharedProgress
+            width: launcher.drawer ? root.width - 32 : 92 + (root.width - 124) * sharedProgress
+            height: launcher.drawer ? 46 : 28 + 18 * sharedProgress
+            radius: height / 2
+            y: launcher.drawer ? drawerSheet.y + 18 : homePosition.y + (root.height - 300 - homePosition.y) * sharedProgress
+            opacity: 1
             color: "#33ffffff"
             border.width: 1; border.color: "#26ffffff"
-            SignalIcon { x: 14; anchors.verticalCenter: parent.verticalCenter; width: 18; height: 18; symbol: "search"; ink: "#ccffffff" }
+            TapHandler { enabled: root.launcherMode === ""; onTapped: root.openLauncher("search") }
+            SignalIcon { x: 10 + 4 * launcherBar.sharedProgress; anchors.verticalCenter: parent.verticalCenter; width: 12 + 6 * launcherBar.sharedProgress; height: width; symbol: "search"; ink: "#ccffffff" }
             TextField {
                 id: launcherField
                 objectName: "launcherField"
-                x: 40; width: parent.width - 52; height: parent.height
+                x: 28 + 12 * launcherBar.sharedProgress; width: parent.width - x - 10; height: parent.height
                 background: null
-                color: "#ffffff"; placeholderText: "Search apps and notes"; placeholderTextColor: "#99ffffff"
-                font.family: root.typeface; font.pixelSize: 16
+                enabled: root.launcherMode !== ""
+                color: "#ffffff"; placeholderText: launcherBar.sharedProgress < 0.5 ? "Search" : "Search apps and notes"; placeholderTextColor: "#ccffffff"
+                font.family: root.typeface; font.pixelSize: 12 + 4 * launcherBar.sharedProgress
                 text: root.launcherQuery
                 onTextEdited: root.launcherQuery = text
                 Keys.onEscapePressed: root.closeLauncher()
@@ -2478,7 +2500,7 @@ Rectangle {
                         id: suggestion
                         required property string modelData
                         width: (parent.width - 24) / 4; height: 86
-                        AppIcon { id: suggestionIcon; app: suggestion.modelData; size: 48; anchors.horizontalCenter: parent.horizontalCenter; y: 4 }
+                        AppIcon { id: suggestionIcon; objectName: "searchSuggestionIcon_" + suggestion.modelData; app: suggestion.modelData; size: 48; anchors.horizontalCenter: parent.horizontalCenter; y: 4 }
                         Copy { anchors.horizontalCenter: parent.horizontalCenter; y: 58; text: suggestion.modelData.charAt(0).toUpperCase() + suggestion.modelData.slice(1); font.pixelSize: 11; color: "white" }
                         TapHandler { onTapped: root.launchFromLauncher(suggestion.modelData, suggestionIcon) }
                     }
