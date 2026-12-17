@@ -33,7 +33,7 @@ int main(int argc, char *argv[])
     const double scale = parser.value("scale").toDouble(&ok);
     if (!ok || scale < 0.5 || scale > 4) { qCritical() << "Scale must be 0.5..4"; return 2; }
     const QString page = parser.value("page");
-    if (!QStringList{"lock", "home", "quick", "settings", "about", "notes", "clock", "terminal"}.contains(page)) {
+    if (!QStringList{"lock", "home", "quick", "settings", "about", "notes", "clock", "terminal", "calendar", "weather"}.contains(page)) {
         qCritical() << "Unknown page:" << page; return 2;
     }
     int quitAfter = 0;

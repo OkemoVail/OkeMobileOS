@@ -26,4 +26,5 @@ ApplicationWindow {
         wallpaperSource: window.wallpaperSource
         wallpaperFocus: window.wallpaperFocus
     }
+    // The simulated display is a full rectangle, without a phone-corner mask.
 }

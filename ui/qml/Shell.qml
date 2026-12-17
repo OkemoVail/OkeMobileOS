@@ -4,6 +4,7 @@ import QtQuick.Controls
 import QtQuick.Shapes
 import QtQuick.Layouts
 import QtQuick.Effects
+import "assets/icons/icon-shape.js" as IconShape
 
 Rectangle {
     id: root
@@ -47,6 +48,127 @@ Rectangle {
         coverReturn = ""; lockDrag = 0
         navigate(n.app)
     }
+    // ---- Springboard model ----
+    // Home grid order: app names and "w:<kind>" widgets, placed first-fit on a
+    // 4-column grid (widgets 2x2 or 4x2). Removing hides; restoring appends.
+    property var homeOrder: ["w:clock", "w:calendar", "clock", "calendar", "weather", "about", "w:weather"]
+    readonly property var widgetSpans: ({ clock: [2, 2], calendar: [2, 2], weather: [4, 2], notes: [4, 2], upnext: [4, 2], timer: [2, 2], battery: [2, 2] })
+    readonly property var widgetApp: ({ clock: "clock", calendar: "calendar", weather: "weather", notes: "notes", upnext: "calendar", timer: "clock", battery: "settings" })
+    readonly property var widgetTitles: ({ clock: "Clock", calendar: "Calendar", weather: "Weather", notes: "Notes", upnext: "Up Next", timer: "Timer", battery: "Batteries" })
+    readonly property int homeRows: 6
+    readonly property var homeLayout: {
+        const used = [], out = {}
+        for (let r = 0; r < homeRows; ++r) used.push([false, false, false, false])
+        for (const id of homeOrder) {
+            const span = id.startsWith("w:") ? widgetSpans[id.slice(2)] : [1, 1]
+            let placed = false
+            for (let r = 0; r + span[1] <= homeRows && !placed; ++r)
+                for (let c = 0; c + span[0] <= 4 && !placed; ++c) {
+                    let free = true
+                    for (let i = 0; i < span[1] && free; ++i)
+                        for (let j = 0; j < span[0] && free; ++j) free = !used[r + i][c + j]
+                    if (!free) continue
+                    for (let i = 0; i < span[1]; ++i) for (let j = 0; j < span[0]; ++j) used[r + i][c + j] = true
+                    out[id] = { c: c, r: r, w: span[0], h: span[1] }
+                    placed = true
+                }
+        }
+        return out
+    }
+    readonly property var homeWidgets: homeOrder.filter(id => id.startsWith("w:") && homeLayout[id] !== undefined)
+    property bool homeEditing: false
+    property real wiggleT: 0
+    FrameAnimation { running: root.homeEditing && !root.reducedMotion; onTriggered: root.wiggleT += frameTime }
+    function removeHomeItem(id) { homeOrder = homeOrder.filter(x => x !== id) }
+    function addHomeItem(id, front) {
+        if (homeOrder.indexOf(id) >= 0) return
+        homeOrder = front ? [id].concat(homeOrder) : homeOrder.concat([id])
+    }
+    // Drop a dragged item on the cell under point p (homeContent coordinates).
+    function dropHomeItem(id, p) {
+        const c = Math.max(0, Math.min(3, Math.floor(p.x / homeContent.cellW)))
+        const r = Math.max(0, Math.min(homeRows - 1, Math.floor(p.y / homeContent.cellH)))
+        let hit = ""
+        for (const k in homeLayout) {
+            const L = homeLayout[k]
+            if (k !== id && c >= L.c && c < L.c + L.w && r >= L.r && r < L.r + L.h) hit = k
+        }
+        const rest = homeOrder.filter(x => x !== id)
+        if (hit === "") { homeOrder = rest.concat([id]); return }
+        const i = rest.indexOf(hit)
+        rest.splice(homeOrder.indexOf(id) > homeOrder.indexOf(hit) ? i : i + 1, 0, id)
+        homeOrder = rest
+    }
+    function badgeCount(app) { return notifications.filter(n => n.app === app).length }
+    // Calendar events shared by the Calendar app and widgets (session only;
+    // the two seeds are labelled demo).
+    property var calendarEvents: {
+        const d = new Date(), t = new Date(d.getTime() + 86400000), e = {}
+        e[Qt.formatDate(d, "yyyy-MM-dd")] = [{ time: "17:30", title: "Demo: Try the widgets" }]
+        e[Qt.formatDate(t, "yyyy-MM-dd")] = [{ time: "09:00", title: "Demo: Morning walk" }]
+        return e
+    }
+    // Opens an app from a widget/menu: grows from `item` (or its icon).
+    function launchFrom(app, item) {
+        const t = tileFor(app)
+        const placed = onHome(app)
+        launchTile = item || !placed ? null : t
+        const p = item ? homeCentre(item) : placed ? iconPoint(app) : Qt.point(width / 2, height / 2)
+        openPage(app, p, item)
+    }
+    // Banner: drops from the top over anything for ~4 s; also kept in
+    // Notifications. Tap opens the app, flick up dismisses.
+    property var banner: ({ app: "", title: "", body: "" })
+    function postBanner(app, title, body) {
+        notifications = [{ key: Date.now(), app: app, title: title, body: body, time: "now" }].concat(notifications)
+        banner = { app: app, title: title, body: body }
+        bannerSpring.go(1, null, 0.42, 0.72)
+        bannerTimer.restart()
+    }
+    Spring { id: bannerSpring; precision: 0.001 }
+    Timer { id: bannerTimer; interval: 4200; onTriggered: bannerSpring.go(0, null, 0.34, 1) }
+    // Home pager: 0 = Today View (left), 1 = home grid.
+    Spring { id: pagerSpring; value: 1; target: 1; precision: 0.0008 }
+    readonly property real pagerShift: width * (1 - pagerSpring.value)
+    // Long-press menu (app or widget).
+    property string qaApp: ""
+    property string qaWidget: ""
+    property rect qaRect: Qt.rect(0, 0, 0, 0)
+    Spring { id: qaSpring; precision: 0.001; onRested: if (target === 0) { root.qaApp = ""; root.qaWidget = "" } }
+    function showQuickActions(app, widget, item) {
+        const p = item.mapToItem(root, 0, 0)
+        qaRect = Qt.rect(p.x, p.y, item.width, item.height)
+        qaApp = app; qaWidget = widget
+        qaSpring.jump(0); qaSpring.go(1, null, 0.36, 0.72)
+    }
+    function hideQuickActions() { if (qaApp !== "" || qaWidget !== "") { qaSpring.go(0, null, 0.24, 1); root.forceActiveFocus() } }
+    function quickActionsFor(app, widget) {
+        const a = []
+        if (widget === "") {
+            if (app === "clock") a.push({ id: "timer5", title: "Start 5-Minute Timer", symbol: "clock" }, { id: "stopwatch", title: "Stopwatch", symbol: "clock" })
+            if (app === "notes") a.push({ id: "newnote", title: "New Note", symbol: "notes" })
+            if (app === "calendar") a.push({ id: "today", title: "Today", symbol: "calendar" })
+            if (app === "weather") a.push({ id: "open", title: "Demo City", symbol: "weather" })
+            if (app === "settings") a.push({ id: "largetext", title: largeText ? "Normal Text" : "Larger Text", symbol: "settings" })
+        }
+        a.push({ id: "edit", title: "Edit Home Screen", symbol: "grid" })
+        if (widget !== "") a.push({ id: "removewidget", title: "Remove Widget", symbol: "remove", danger: true })
+        else if (homeOrder.indexOf(app) >= 0) a.push({ id: "removeapp", title: "Remove App", symbol: "remove", danger: true })
+        return a
+    }
+    function runQuickAction(id) {
+        const app = qaApp, widget = qaWidget
+        hideQuickActions()
+        if (id === "edit") { homeEditing = true; return }
+        if (id === "removewidget") { removeHomeItem("w:" + widget); return }
+        if (id === "removeapp") { removeHomeItem(app); return }
+        if (id === "largetext") { largeText = !largeText; return }
+        if (id === "timer5") { clockView.tab = "timer"; clockView.startTimer(5) }
+        if (id === "stopwatch") clockView.tab = "stopwatch"
+        if (id === "newnote") note = "\n\n" + note
+        if (id === "today") calendarView.goToday()
+        launchFrom(app, null)
+    }
     property color accent: "#86dfed"
     // Home wallpaper: the user's own image file (set by main.cpp from
     // --wallpaper or ~/.config/okemos/shell.conf), else the bundled CC image.
@@ -56,15 +178,26 @@ Rectangle {
     readonly property bool customWallpaper: wallpaperSource.toString() !== "" && !wallpaperBroken
     // The Terminal app starts a real shell (qmltermwidget) when opened.
     property bool allowTerminal: true
-    // App icons: one uniform rounded tile per app, a top-to-bottom colour
-    // gradient with a white Adwaita symbolic glyph (see AppIcon below).
-    readonly property real appIconSize: 52
+    // Original full-colour artwork with one shared continuous-corner mask.
+    readonly property real appIconSize: 62
+    // Rounded floating app cards and the icon's circular-equivalent radius.
+    readonly property real displayRadius: 48
+    readonly property real iconCornerRadius: appIconSize * IconShape.cornerRadiusRatio
+    function openingCornerRadius(progress, startRadius) {
+        const m = Math.max(0, Math.min(1, progress))
+        // Grow the corners with the card, then flatten only in the last 10%.
+        const t = Math.max(0, Math.min(1, (m - 0.9) / 0.1))
+        const finish = t * t * (3 - 2 * t)
+        return (startRadius + (displayRadius - startRadius) * m) * (1 - finish)
+    }
     readonly property var appIcons: ({
         settings: { glyph: "settings", top: "#a7adb8", bottom: "#626875" },
         notes: { glyph: "notes", top: "#ffd75e", bottom: "#ff9f0a" },
         terminal: { glyph: "terminal", top: "#3a3d46", bottom: "#0c0d10" },
         clock: { glyph: "clock", top: "#64b5ff", bottom: "#0a64e8" },
-        about: { glyph: "info", top: "#c38bff", bottom: "#7b3fe4" } })
+        about: { glyph: "info", top: "#c38bff", bottom: "#7b3fe4" },
+        calendar: { glyph: "calendar", top: "#ffffff", bottom: "#f2f2f2" },
+        weather: { glyph: "weather", top: "#5ab0ff", bottom: "#1e6fd9" } })
     // Tile whose app card is currently out (launched from it or returning to
     // it). That icon hides while the card covers it, as on iOS.
     property Item launchTile: null
@@ -74,7 +207,7 @@ Rectangle {
     // After a home/back release, while the card flies back into its dock icon:
     // the dock holds still so the card lands on a fixed target.
     readonly property bool dockReturning: gesture === "" && page === "home"
-        && [settingsTile, notesTile, terminalTile, clockTile, aboutTile].some(t => t.launchedHere && t.appMotion.closeProgress > 0.004)
+        && [settingsTile, notesTile, terminalTile, clockTile, aboutTile, calendarTile, weatherTile].some(t => t.launchedHere && t.appMotion.closeProgress > 0.004)
     property string lockWallpaper: "mist"
     property color lockClockColor: "#ffffff"
     readonly property color lockMinuteColor: lockClockColor
@@ -86,7 +219,7 @@ Rectangle {
     readonly property color blue: "#2563df"
     readonly property color nightInk: "#f2f0ff"
     // Status/navigation ink cross-fades between the night home and light pages.
-    ColorMotion { id: chromeInkMotion; destination: ["home", "terminal", "quick"].indexOf(root.page) >= 0 ? root.nightInk : root.foreground }
+    ColorMotion { id: chromeInkMotion; destination: ["home", "terminal", "quick", "clock", "weather"].indexOf(root.page) >= 0 ? root.nightInk : root.foreground }
     readonly property alias chromeInk: chromeInkMotion.value
     property real brightnessDemo: 0.65
     readonly property string typeface: "Noto Sans"
@@ -112,30 +245,73 @@ Rectangle {
     // Point (shell coordinates) that home zooms around: the launching icon for
     // apps, the screen centre for unlock.
     property point homeOrigin: Qt.point(width / 2, height / 2)
-    function tileFor(name) { return { settings: settingsTile, about: aboutTile, notes: notesTile, clock: clockTile, terminal: terminalTile }[name] }
+    function tileFor(name) { return { settings: settingsTile, about: aboutTile, notes: notesTile, clock: clockTile, terminal: terminalTile, calendar: calendarTile, weather: weatherTile }[name] }
     // Rest position of an app's home grid icon, independent of home's current zoom.
+    // An icon is "on home" if it is in the dock or placed on the grid; its
+    // effective `visible` is false whenever home is hidden under an app, so
+    // that must not be used here (the card would fly to the screen centre).
+    function onHome(name) {
+        const t = tileFor(name)
+        return !!t && (t.dock || t.slot !== undefined)
+    }
     function iconPoint(name) {
         const t = tileFor(name)
+        if (!onHome(name)) return Qt.point(width / 2, height / 2)
         const p = t.mapToItem(homePage, t.iconCenter.x, t.iconCenter.y)  // homePage is full screen
         return Qt.point(homePage.x + p.x, homePage.y + p.y)
     }
-    // A full-screen app opened another way is re-aimed at its dock icon; one still mid-launch keeps reversing into where it came from.
+    // Centre of an item on home/Today in shell coordinates, independent of
+    // home's current zoom (homePage is full screen).
+    function homeCentre(item) {
+        const p = item.mapToItem(homePage, item.width / 2, item.height / 2)
+        return Qt.point(homePage.x + p.x, homePage.y + p.y)
+    }
+    // Apps opened from a widget close back into that widget (app -> Item);
+    // opening from an icon, the launcher or a banner forgets it.
+    property var widgetReturn: ({})
+    function returnItem(name) {
+        const w = widgetReturn[name]
+        if (!w) return null
+        // A Today widget is only reachable while the Today page is showing.
+        if (String(w.objectName).indexOf("todayWidget_") === 0) return pagerSpring.value < 0.5 ? w : null
+        // (Home may be hidden under the app, so check the widget is still on
+        // home rather than its effective visibility.)
+        return w.parent && w.width > 0 && homeWidgets.indexOf("w:" + w.kind) >= 0 ? w : null
+    }
+    // Aims a closing card: its widget if it came from one, else its icon.
+    // Home only pages back from Today when the card is not going there.
+    function aimReturn(m, name) {
+        const w = returnItem(name)
+        if (!w) pagerSpring.jump(1)
+        m.launchItem = w
+        m.launchPoint = w ? homeCentre(w) : iconPoint(name)
+        launchTile = w || !onHome(name) ? null : tileFor(name)
+        return m.launchPoint
+    }
+    // A full-screen app opened another way is re-aimed at its icon or widget; one still mid-launch keeps reversing into where it came from.
     function prepareReturn(name) {
+        homeEditing = false; hideQuickActions()
         const m = motionFor(name)
         if (!m.fromIcon || m.morph > 0.98) {
-            m.launchPoint = iconPoint(name)
+            aimReturn(m, name)
             m.fromIcon = true
-            launchTile = tileFor(name)
-        }
+        } else if (!m.launchItem) pagerSpring.jump(1)
         homeOrigin = m.launchPoint
     }
     // origin: optional point in shell coordinates that the new page zooms from.
-    function openPage(name, origin) {
+    // source: the widget the app was opened from (it closes back into it).
+    function openPage(name, origin, source) {
         if (locked && name !== "home") return
-        if (["lock", "home", "quick", "settings", "about", "notes", "clock", "terminal"].indexOf(name) < 0 || name === page) return
+        if (["lock", "home", "quick", "settings", "about", "notes", "clock", "terminal", "calendar", "weather"].indexOf(name) < 0 || name === page) return
         if (name === "quick") previousPage = page
         if (locked) homeOrigin = Qt.point(width / 2, height / 2)
         if (origin) homeOrigin = origin
+        if (appPages.indexOf(name) >= 0) {
+            const r = Object.assign({}, widgetReturn)
+            if (source) r[name] = source; else delete r[name]
+            widgetReturn = r
+            motionFor(name).launchItem = source || null
+        }
         entryOrigin = origin || null
         navigate(name)
         entryOrigin = null
@@ -204,7 +380,7 @@ Rectangle {
         else if (gesture === "dismiss") ccSpring.jump(1 - gestureReveal)
     }
     onGestureChanged: ccSettle()
-    function goHome() { if (!locked) { endGesture(); navigate("home") } }
+    function goHome() { if (!locked) { endGesture(); closeLauncher(); navigate("home") } }
     function goBack() {
         if (locked) return
         endGesture()
@@ -222,8 +398,8 @@ Rectangle {
     readonly property var springSmooth: ({ response: 0.5, damping: 0.88 })
     readonly property var springSnappy: ({ response: 0.36, damping: 0.92 })
     readonly property var springBouncy: ({ response: 0.52, damping: 0.76 })
-    readonly property var springLaunch: ({ response: 0.48, damping: 0.8 })
-    readonly property var springClose: ({ response: 0.42, damping: 0.8 })
+    readonly property var springLaunch: ({ response: 0.32, damping: 1 })
+    readonly property var springClose: ({ response: 0.38, damping: 0.88 })
     readonly property real coveredZoom: 0.94
     readonly property real unlockZoom: 1.15
     // Home zooms *toward* the viewer as an app opens from it, and back out on close.
@@ -282,7 +458,7 @@ Rectangle {
     property real gestureY: height / 2
     readonly property real backCommitDistance: width * 0.35
     property string gestureCommit: ""
-    readonly property var appPages: ["settings", "about", "notes", "clock", "terminal"]
+    readonly property var appPages: ["settings", "about", "notes", "clock", "terminal", "calendar", "weather"]
     readonly property string gestureTarget: gesture === "pull" ? "quick" : gesture === "notify" ? "lock" : gesture === "dismiss" ? previousPage
                                           : gesture !== "" ? "home" : ""
     readonly property real gestureSpan: gesture === "back" ? width : gesture === "home" ? 340 : gesture === "notify" ? height : 260
@@ -316,12 +492,13 @@ Rectangle {
     function motionFor(name) {
         return { lock: lockMotion, home: homeMotion, quick: quickMotion, settings: settingsSurface.motion,
                  about: aboutSurface.motion, notes: notesSurface.motion, clock: clockSurface.motion,
-                 terminal: terminalSurface.motion }[name] || null
+                 terminal: terminalSurface.motion, calendar: calendarSurface.motion,
+                 weather: weatherSurface.motion }[name] || null
     }
     function gestureAllowed(kind) {
         if (locked || appearance.visible) return false
         if (kind === "home" || kind === "back") return appPages.indexOf(page) >= 0
-        if (kind === "pull" || kind === "notify") return page !== "quick"
+        if (kind === "pull" || kind === "notify") return page !== "quick" && launcherMode === ""
         if (kind === "dismiss") return page === "quick"
         return false
     }
@@ -329,8 +506,7 @@ Rectangle {
         if (!gestureAllowed(kind)) return false
         gestureSpring.stop()
         // Home is about to be revealed: aim its zoom at this app's icon.
-        if (kind === "home" || kind === "back") homeOrigin = iconPoint(page)
-        if (kind === "home" || kind === "back") launchTile = tileFor(page)
+        if (kind === "home" || kind === "back") homeOrigin = aimReturn(motionFor(page), page)
         if (gesture !== "" && gesture !== kind) endGesture()
         gesture = kind
         if (trackingPage !== "") arrivalPrepare(trackingPage)
@@ -360,7 +536,7 @@ Rectangle {
         src.zoom = pose.srcZoom; src.shiftX = pose.srcX; src.offset += pose.srcY; src.progress = pose.srcVis
         dst.zoom = pose.dstZoom; dst.offset += pose.dstY; dst.progress = pose.dstVis
         if (kind === "home") {
-            src.launchPoint = homeOrigin; src.fromIcon = true; launchTile = tileFor(src.name)
+            src.launchPoint = homeOrigin; src.fromIcon = true
             // The card keeps the finger's momentum: its exact velocity in every
             // axis seeds the springs, so a flick throws it and it curves into
             // the icon rather than starting a canned animation.
@@ -371,7 +547,7 @@ Rectangle {
             // Same icon close as home, from the sideways card pose: the flick's
             // sideways speed and shrink rate seed the springs, so the card keeps
             // moving with the finger, curves back and lands on its icon.
-            src.launchPoint = homeOrigin; src.fromIcon = true; launchTile = tileFor(src.name)
+            src.launchPoint = homeOrigin; src.fromIcon = true
             const zoomRate = -backShrink / backShrinkSpan * Math.exp(-d / backShrinkSpan) * v
             src.kick = { shiftX: gestureSideAtRelease * v, zoom: zoomRate, morph: -v / 2400 }
             dst.kick = { zoom: -(diveZoom - 1) * v / width }
@@ -424,6 +600,7 @@ Rectangle {
     readonly property real homeOpacity: Math.max(homeMotion.visibility, unlockPeek)
     readonly property real homeZoom: unlockPeek > homeMotion.progress ? unlockZoom - (unlockZoom - 1) * unlockPeek : homeMotion.zoom
     readonly property real homeDepth: homeMotion.shownZoom - 1
+    readonly property real appWallpaperBlur: Math.max(0, Math.min(1, homeDepth / (diveZoom - 1)))
     // Quadratic falloff: the lock stays a near-solid sheet for small drags (home is
     // revealed beneath it rather than through it), then fades as it travels away.
     readonly property real lockTravel: Math.min(1, Math.abs(Math.min(0, lockMotion.offset + lockDrag)) / (height * 0.7))
@@ -464,7 +641,9 @@ Rectangle {
     Timer { interval: 1000; running: true; repeat: true; onTriggered: root.now = new Date() }
     // A running terminal keeps Escape, Ctrl+L and Ctrl+K for the shell inside it.
     readonly property bool terminalKeys: page === "terminal" && terminalLoader.status === Loader.Ready
-    Shortcut { sequence: "Escape"; enabled: !appearance.visible && !root.terminalKeys && root.searchMode === ""; onActivated: root.goBack() }
+    Shortcut { sequence: "Escape"; enabled: !appearance.visible && !root.terminalKeys && root.searchMode === "" && root.launcherMode === "" && !root.homeEditing && root.qaApp === "" && root.qaWidget === ""; onActivated: root.goBack() }
+    Shortcut { sequence: "Escape"; enabled: root.homeEditing || root.qaApp !== "" || root.qaWidget !== ""; onActivated: { root.hideQuickActions(); root.homeEditing = false } }
+    Shortcut { sequence: "Escape"; enabled: root.launcherMode !== ""; onActivated: root.closeLauncher() }
     Shortcut { sequence: "Escape"; enabled: root.searchMode !== ""; onActivated: root.endCircleSearch() }
     Shortcut { sequence: "Alt+Home"; enabled: !appearance.visible; onActivated: root.goHome() }
     Shortcut { sequence: "Ctrl+L"; enabled: !root.terminalKeys; onActivated: root.demoLock() }
@@ -473,16 +652,21 @@ Rectangle {
     // Home wallpaper: the user's own image when configured (never bundled), else
     // "Verträumtes anime girl" by Sandra Höfer, CC BY-SA 3.0 (see
     // assets/wallpapers/README.md). Any aspect is cropped to the screen around a
-    // horizontal focus point, graded for legible white type, and zoomed by about
-    // fixed: it never moves, it only dims behind a launching app.
+    // horizontal focus point and graded for legible white type. It stays fixed,
+    // dimming and blurring in step with app opening and closing.
     Item {
         id: homeWallpaper
         objectName: "homeWallpaper"
         anchors.fill: parent
         clip: true
-        opacity: Math.max(root.homeOpacity, quickMotion.visibility)
-        layer.enabled: root.quickBlur > 0.01
-        layer.effect: BackdropBlur {}
+        // Always opaque: it is the backdrop of every transition, so pages
+        // cross-fading or a card growing never reveal the black window.
+        opacity: 1
+        layer.enabled: root.blurWarm || root.appWallpaperBlur > 0
+        layer.effect: BackdropBlur {
+            objectName: "wallpaperTransitionBlur"
+            blur: Math.max(root.quickBlur, root.appWallpaperBlur)
+        }
         visible: opacity > 0
         readonly property real depth: root.homeDepth
         Image {
@@ -618,12 +802,17 @@ Rectangle {
         // and size are decoupled and the card arcs like an iOS app launch.
         property alias morphPos: morphPosSpring.value
         readonly property real morphVelocity: morphSpring.velocity
+        readonly property real morphPositionVelocity: morphPosSpring.velocity
         readonly property real morphTarget: morphSpring.target
         // How far a closing card still is from its icon: it has landed only
         // once both its size *and* its position have arrived.
         readonly property real closeProgress: morphSpring.target === 0 ? Math.max(morph, morphPos) : morph
         property bool fromIcon: false
         property point launchPoint: Qt.point(0, 0)
+        // The widget this card grows from / closes into (null: an app icon).
+        property Item launchItem: null
+        readonly property size launchSize: launchItem ? Qt.size(launchItem.width, launchItem.height)
+                                                      : Qt.size(root.appIconSize, root.appIconSize)
         // Closing from a gesture pose: the card's on-screen rect at release is
         // baked into the geometry (zoom/lift/shift reset to identity), so the
         // card then travels in a straight line from where it was straight into
@@ -659,20 +848,28 @@ Rectangle {
         readonly property bool active: shown || progress > 0 || gestureTarget || morphSpring.running || morphPosSpring.running
         // App cards: geometry interpolates from the launch icon to full screen.
         readonly property rect cardRect: {
-            const W = root.width, H = root.height, s = root.appIconSize
+            const W = root.width, H = root.height, sw = launchSize.width
             if (!fromIcon) return Qt.rect(0, 0, W, H)
-            // Width shrinks with the morph while the aspect ratio relaxes to
-            // square along the way (height = width × aspect), so the window
-            // becomes icon-shaped gradually instead of squashing at the end.
-            // Overshoot past the icon scales it uniformly, never squashes it.
+            // The reference resolves icon proportions almost immediately, then
+            // uniformly scales a tall app card. Keep cropping centered so top
+            // and bottom reveal symmetrically without stretching app content.
             const m = Math.max(0, morph)
             const p = morphPos
             const over = Math.min(0, morph) * 1.5
             const f = closeBaked ? closeFrom : Qt.rect(0, 0, W, H)
-            const w = (s + (f.width - s) * m) * (1 + over)
-            const h = w * (1 + (f.height / f.width - 1) * m)
+            const w = (sw + (f.width - sw) * m) * (1 + over)
+            const aspectT = Math.max(0, Math.min(1, (m - 0.025) / 0.18))
+            const aspectMix = aspectT * aspectT * (3 - 2 * aspectT)
+            const startAspect = launchSize.height / sw
+            const h = w * (startAspect + (f.height / f.width - startAspect) * aspectMix)
             const fx = f.x + f.width / 2, fy = f.y + f.height / 2
-            const cx = launchPoint.x + (fx - launchPoint.x) * p, cy = launchPoint.y + (fy - launchPoint.y) * p
+            let cx = launchPoint.x + (fx - launchPoint.x) * p, cy = launchPoint.y + (fy - launchPoint.y) * p
+            if (!closeBaked && m <= 1) {
+                // Early tall-card reveal must not push a dock launch below the
+                // display, or a top-row launch above it and cut off its corners.
+                cx = Math.max(w / 2, Math.min(W - w / 2, cx))
+                cy = Math.max(h / 2, Math.min(H - h / 2, cy))
+            }
             return Qt.rect(cx - w / 2, cy - h / 2, w, h)
         }
         // Where the card's centre actually is on screen (after zoom and shift).
@@ -681,14 +878,17 @@ Rectangle {
             return Qt.point(o.x + (r.x + r.width / 2 - o.x) * z + shownX,
                             o.y + (r.y + r.height / 2 - o.y) * z + shownY)
         }
+        // Keep rounded, zooming corners until the final 10% of opening.
+        // Fully open apps are rectangular; floating gesture cards stay rounded.
         readonly property real cardRadius: {
-            const m = fromIcon ? morph : 1
-            // Icon corner (22.5% of the card) growing to the display corner.
-            const flight = Math.min(44, cardRect.width * 0.225) * Math.max(0, Math.min(1, (1 - m) / 0.12))
-            const shrink = 44 * (1 - shownZoom) / 0.38
-            const grip = gestureSource ? Math.min(38, root.gestureReveal * 160) : 0
-            const baked = closeBaked ? Math.min(closeRadius, cardRect.width * 0.225) : 0
-            return Math.min(44, Math.max(0, flight, shrink, grip, baked))
+            const m = fromIcon ? Math.max(0, Math.min(1, morph)) : 1
+            const startR = launchItem ? 22 : root.iconCornerRadius
+            const gestureRound = Math.max(0, Math.min(1, (1 - shownZoom) / 0.15))
+            const fullR = closeBaked ? closeRadius
+                                    : root.displayRadius * gestureRound / Math.max(0.3, shownZoom)
+            const r = closeBaked ? startR + (fullR - startR) * m
+                                 : root.openingCornerRadius(m, startR) + fullR * m
+            return Math.max(0, Math.min(r, cardRect.width / 2, cardRect.height / 2))
         }
         // An icon-launched card is opaque while it morphs (its icon face covers
         // it at small sizes) and only fades in its last few pixels into the icon.
@@ -698,8 +898,10 @@ Rectangle {
         // Landed: nearly icon-sized and within a few px of the icon. The icon
         // then takes over the card's exact residual offset, size and velocity
         // (see AppTile), so there is no slow creep over the last pixels.
-        readonly property bool landed: morphSpring.target === 0 && fromIcon && morph <= 0.03
-                                       && Math.hypot(screenCentre.x - launchPoint.x, screenCentre.y - launchPoint.y) < 16
+        // A widget has no landing squish to hide the hand-off, so it waits
+        // until the card is (nearly) pixel-exact on it.
+        readonly property bool landed: morphSpring.target === 0 && fromIcon && morph <= (launchItem ? 0.008 : 0.03)
+                                       && Math.hypot(screenCentre.x - launchPoint.x, screenCentre.y - launchPoint.y) < (launchItem ? 3 : 16)
         readonly property real cardOpacity: fromIcon && (selected || morphing)
                                             ? (morphSpring.target === 0 ? (landed ? 0 : 1) : Math.min(1, morph * 40))
                                             : Math.min(1, visibility * 1.6)
@@ -736,7 +938,7 @@ Rectangle {
             kick = {}
         }
         function unbake() {
-            const W = root.width, H = root.height, s = root.appIconSize, f = closeFrom, r = cardRect
+            const W = root.width, H = root.height, s = launchSize.width, f = closeFrom, r = cardRect
             const L = launchPoint, cx = r.x + r.width / 2, cy = r.y + r.height / 2
             const fx = f.x + f.width / 2, fy = f.y + f.height / 2
             const useY = Math.abs(H / 2 - L.y) > Math.abs(W / 2 - L.x)
@@ -757,8 +959,21 @@ Rectangle {
             const closing = spec.morph === 0 && fromIcon
             if (closing && (Math.abs(zoom - 1) > 0.002 || Math.abs(offset) > 0.5 || Math.abs(shiftX) > 0.5)) {
                 const r = cardRect, z = shownZoom, o = zoomOrigin
+                // Convert gesture velocity into the baked rect's size and
+                // center coordinates BEFORE resetting its transforms. Otherwise
+                // the flick's zoom/translation momentum is silently discarded.
+                const centerX = r.x + r.width / 2, centerY = r.y + r.height / 2
+                const zoomRate = k.zoom || 0
+                const velocityX = (centerX - o.x) * zoomRate + (k.shiftX || 0)
+                const velocityY = (centerY - o.y) * zoomRate + (k.offset || 0)
                 closeRadius = cardRadius * z
                 closeFrom = Qt.rect(o.x + (r.x - o.x) * z + shownX, o.y + (r.y - o.y) * z + shownY, r.width * z, r.height * z)
+                const dx = closeFrom.x + closeFrom.width / 2 - launchPoint.x
+                const dy = closeFrom.y + closeFrom.height / 2 - launchPoint.y
+                const distanceSquared = dx * dx + dy * dy
+                k.morphPos = distanceSquared > 1 ? (velocityX * dx + velocityY * dy) / distanceSquared : 0
+                const widthSpan = closeFrom.width - launchSize.width
+                k.morph = Math.abs(widthSpan) > 1 ? r.width * zoomRate / widthSpan : 0
                 closeBaked = true
                 zoomSpring.jump(1); offsetSpring.jump(0); shiftSpring.jump(0)
                 morphSpring.jump(1); morphPosSpring.jump(1)
@@ -786,15 +1001,15 @@ Rectangle {
             zoomSpring.go(spec.zoom, k.zoom, spec.response, spec.damping)
             shiftSpring.go(spec.shiftX, k.shiftX, spec.response, spec.damping)
             if (closing) {
-                // Closing: the window shrinks *first* (size leads) and then
-                // settles into its slot, so it is already small by the time it
-                // reaches the icon instead of arriving big and snapping down.
-                morphSpring.go(0, k.morph, spec.response * 0.7, spec.damping)
-                morphPosSpring.go(0, k.morph, spec.response * 0.8, Math.min(1, spec.damping + 0.12))
+                // Shrink first, then settle the small card onto its icon. Both
+                // springs start immediately and retain release momentum, but
+                // size responds faster than placement (no timed phase switch).
+                morphSpring.go(0, k.morph, spec.response * 0.65, spec.damping)
+                morphPosSpring.go(0, k.morphPos, spec.response * 1.15, 1)
             } else {
                 morphSpring.go(spec.morph, k.morph, spec.response, spec.damping)
                 // Opening: position a touch faster and better damped than size.
-                morphPosSpring.go(spec.morph, k.morph, spec.response * 0.86, Math.min(1, spec.damping + 0.08))
+                morphPosSpring.go(spec.morph, k.morph, spec.response * 0.9, Math.min(1, spec.damping + 0.08))
             }
         }
         onShownChanged: move()
@@ -885,8 +1100,9 @@ Rectangle {
         id: card
         required property string name
         property color surfaceColor: root.backgroundColor
-        readonly property real fill: cardMotion.fromIcon ? Math.max(0, Math.min(1, (cardMotion.morph - 0.03) / 0.22)) : 1
+        readonly property real fill: cardMotion.fromIcon ? Math.max(0, Math.min(1, (cardMotion.morph - 0.025) / 0.18)) : 1
         readonly property alias motion: cardMotion
+        readonly property real faceOpacity: cardMotion.fromIcon ? 1 - fill : 0
         default property alias content: inner.data
         readonly property rect pose: cardMotion.cardRect
         x: pose.x; y: pose.y; width: pose.width; height: pose.height
@@ -894,13 +1110,40 @@ Rectangle {
         color: Qt.rgba(surfaceColor.r, surfaceColor.g, surfaceColor.b, fill)
         radius: cardMotion.cardRadius
         clip: true
-        layer.enabled: root.quickBlur > 0.01 && cardMotion.shown
+        layer.enabled: root.blurWarm && cardMotion.shown
         layer.effect: BackdropBlur {}
         visible: cardMotion.active
         enabled: cardMotion.selected
         opacity: cardMotion.cardOpacity
         transform: cardMotion.transforms
         PageMotion { id: cardMotion; objectName: card.name + "Motion"; name: card.name; host: card }
+        // `clip` only clips to the square bounds, so the app's own background
+        // and the icon/widget face would paint square corners over the
+        // rounded card. While the card has any corner radius its whole body
+        // is masked to the rounded shape (off at full screen: no cost then).
+        Rectangle {
+            id: cardMask
+            anchors.fill: parent
+            radius: card.radius
+            visible: false
+            layer.enabled: body.layer.enabled
+        }
+        Item {
+            id: body
+            objectName: card.name + "Body"
+            anchors.fill: parent
+            // Keep all four corners masked until they have actually flattened,
+            // including spring overshoot around full-screen dimensions.
+            layer.enabled: card.visible && (card.radius > 0.01 || Math.abs(card.width - root.width) > 0.5 || Math.abs(card.height - root.height) > 0.5
+                                            || cardMotion.shownZoom < 0.999 || Math.abs(cardMotion.shownX) > 0.5
+                                            || Math.abs(cardMotion.shownY) > 0.5)
+            layer.effect: MultiEffect {
+                maskEnabled: true
+                maskSource: cardMask
+                maskThresholdMin: 0.5
+                maskSpreadAtMin: 1.0
+                autoPaddingEnabled: false
+            }
         Item {
             id: inner
             width: root.width; height: root.height
@@ -909,13 +1152,29 @@ Rectangle {
             y: (card.height - root.height * scale) / 2
             opacity: card.fill
         }
+        }
+        // The original icon is already masked to its continuous corners. Keep
+        // it outside the app-content mask so a circular card mask cannot trim
+        // its silhouette during the handoff.
         AppIcon {
             objectName: card.name + "IconFace"
             anchors.centerIn: parent
             size: Math.min(card.width, card.height)
             app: card.name
-            opacity: cardMotion.fromIcon ? Math.max(0, Math.min(1, 1 - (cardMotion.morph - 0.04) / 0.26)) : 0
+            opacity: cardMotion.launchItem ? 0 : card.faceOpacity
             visible: opacity > 0
+        }
+        // Launched from a widget: the card's face *is* that widget (a live
+        // copy), and the real widget is hidden while the card is out, so the
+        // widget itself grows into the app and shrinks back into its slot.
+        ShaderEffectSource {
+            objectName: card.name + "WidgetFace"
+            anchors.fill: parent
+            sourceItem: cardMotion.launchItem
+            live: true
+            hideSource: sourceItem !== null && card.visible && cardMotion.fromIcon && !cardMotion.landed
+            opacity: sourceItem ? card.faceOpacity : 0
+            visible: sourceItem !== null
         }
     }
     component Copy: Text {
@@ -1142,27 +1401,23 @@ Rectangle {
     }
     // Control center blur: everything beneath it (wallpaper, home, apps) blurs
     // in step with its reveal, like iOS's background material.
-    readonly property real quickBlur: quickMotion.visibility
+    readonly property real quickBlur: Math.max(quickMotion.visibility, Math.min(1, launcherReveal))
+    // Blur layers stay alive for a moment after the blur ends, so a quick
+    // reopen does not pay for re-creating offscreen buffers (a visible hitch).
+    property bool blurWarm: false
+    onQuickBlurChanged: if (quickBlur > 0.005) { blurWarm = true; blurCool.stop() } else blurCool.restart()
+    Timer { id: blurCool; interval: 1500; onTriggered: root.blurWarm = false }
     component BackdropBlur: MultiEffect {
         autoPaddingEnabled: false
         blurEnabled: true
         blur: root.quickBlur
-        blurMax: 48
-        saturation: 0.2 * root.quickBlur
+        blurMax: 64
+        blurMultiplier: 0.4
+        saturation: 0.25 * root.quickBlur
+        brightness: -0.04 * root.quickBlur
     }
-    // iOS-style app icon: a continuous-corner "squircle" (superellipse, n = 5)
-    // filled with a vertical gradient, a soft top sheen and a white Adwaita
-    // glyph. `dim` darkens it while pressed.
-    readonly property string squirclePath: {
-        let d = ""
-        for (let i = 0; i < 96; ++i) {
-            const t = i / 96 * 2 * Math.PI, c = Math.cos(t), sn = Math.sin(t)
-            const x = 0.5 + 0.5 * Math.sign(c) * Math.pow(Math.abs(c), 0.4)
-            const y = 0.5 + 0.5 * Math.sign(sn) * Math.pow(Math.abs(sn), 0.4)
-            d += (i ? " L " : "M ") + x.toFixed(4) + " " + y.toFixed(4)
-        }
-        return d + " Z"
-    }
+    // Artwork and press dim share the exact generated cubic outline.
+    readonly property string squirclePath: IconShape.path
     component AppIcon: Item {
         id: appIcon
         property string app
@@ -1170,43 +1425,35 @@ Rectangle {
         property real dim: 0
         readonly property var spec: root.appIcons[app] || { glyph: "grid", top: "#777777", bottom: "#444444" }
         width: size; height: size
+        // Full-colour artwork (assets/icons/<app>.svg, original), already
+        // clipped to the squircle; the press dim is drawn on the same shape.
+        Image {
+            anchors.fill: parent
+            source: "assets/icons/" + appIcon.app + ".svg"
+            sourceSize.width: 192; sourceSize.height: 192
+            smooth: true; mipmap: true
+        }
+        // Calendar shows today's weekday and date, like iOS.
+        Item {
+            visible: appIcon.app === "calendar"
+            anchors.fill: parent
+            Text { anchors.horizontalCenter: parent.horizontalCenter; y: parent.height * 0.1
+                   text: Qt.formatDate(root.now, "ddd").toUpperCase(); color: "#ff3b30"
+                   font.family: root.typeface; font.pixelSize: Math.max(6, parent.height * 0.17); font.weight: Font.DemiBold }
+            Text { anchors.horizontalCenter: parent.horizontalCenter; y: parent.height * 0.22
+                   text: root.now.getDate(); color: "#1c1c1e"
+                   font.family: root.typeface; font.pixelSize: parent.height * 0.58; font.weight: Font.Light }
+        }
         Shape {
             anchors.fill: parent
+            visible: appIcon.dim > 0
             preferredRendererType: Shape.CurveRenderer
-            ShapePath {
-                strokeWidth: -1
-                scale: Qt.size(appIcon.width, appIcon.height)
-                fillGradient: LinearGradient {
-                    x1: 0; y1: 0; x2: 0; y2: 1
-                    GradientStop { position: 0; color: appIcon.spec.top }
-                    GradientStop { position: 1; color: appIcon.spec.bottom }
-                }
-                PathSvg { path: root.squirclePath }
-            }
-            // Sheen over the upper half, then the press dim.
-            ShapePath {
-                strokeWidth: -1
-                scale: Qt.size(appIcon.width, appIcon.height)
-                fillGradient: LinearGradient {
-                    x1: 0; y1: 0; x2: 0; y2: 1
-                    GradientStop { position: 0; color: "#38ffffff" }
-                    GradientStop { position: 0.5; color: "#00ffffff" }
-                }
-                PathSvg { path: root.squirclePath }
-            }
             ShapePath {
                 strokeWidth: -1
                 scale: Qt.size(appIcon.width, appIcon.height)
                 fillColor: Qt.rgba(0, 0, 0, 0.32 * appIcon.dim)
                 PathSvg { path: root.squirclePath }
             }
-        }
-        SignalIcon {
-            anchors.centerIn: parent
-            width: Math.round(appIcon.size * 0.56); height: width
-            sourceSize.width: 128; sourceSize.height: 128
-            ink: "#ffffff"; symbol: appIcon.spec.glyph
-            opacity: 1 - 0.25 * appIcon.dim
         }
     }
     // Launcher icon in the dock.
@@ -1220,14 +1467,54 @@ Rectangle {
         readonly property real iconSize: root.appIconSize
         // Icon centre in tile coordinates: where the app card grows from.
         readonly property point iconCenter: Qt.point(width / 2, topPadding + iconSize / 2)
-        implicitWidth: dock ? 60 : 76
-        implicitHeight: dock ? 64 : 96
+        implicitWidth: dock ? 66 : 76
+        implicitHeight: dock ? 66 : 76
         padding: 0
-        topPadding: dock ? 6 : 8
+        topPadding: (implicitHeight - iconSize) / 2
         pressDepth: 0.9
+        // Grid tiles place themselves from root.homeLayout (dock tiles sit in
+        // the dock row); a tile not on the grid is hidden (App Library only).
+        readonly property var slot: root.homeLayout[destination]
+        visible: dock || slot !== undefined
+        x: dock || !slot ? 0 : homeContent.cellX(slot.c) + tileDrag.activeTranslation.x
+        y: dock || !slot ? 0 : homeContent.cellY(slot.r) + tileDrag.activeTranslation.y
+        z: tileDrag.active ? 5 : 0
+        Behavior on x { enabled: !appTile.dock && !tileDrag.active && root.homeEditing; SpringAnimation { spring: 4; damping: 0.42 } }
+        Behavior on y { enabled: !appTile.dock && !tileDrag.active && root.homeEditing; SpringAnimation { spring: 4; damping: 0.42 } }
+        // Jiggle mode: every icon wobbles slightly out of phase.
+        readonly property real phase: destination.length * 1.7 + (dock ? 3 : 0)
+        rotation: root.homeEditing && !tileDrag.active ? 1.6 * Math.sin(root.wiggleT * 19 + phase) : 0
         onClicked: {
+            if (root.homeEditing) return
             root.launchTile = appTile
             root.openPage(destination, mapToItem(root, iconCenter.x, iconCenter.y))
+        }
+        onPressAndHold: if (!root.homeEditing) root.showQuickActions(destination, "", appTile)
+        DragHandler {
+            id: tileDrag
+            target: null
+            enabled: root.homeEditing && !appTile.dock
+            onActiveChanged: if (!active) root.dropHomeItem(appTile.destination, Qt.point(appTile.x + appTile.width / 2, appTile.y + appTile.height / 2))
+        }
+        // Red notification badge (count of this app's notifications).
+        Rectangle {
+            objectName: appTile.destination + "Badge"
+            readonly property int count: root.badgeCount(appTile.destination)
+            visible: count > 0 && !root.homeEditing && appTile.cover < 0.5
+            x: appTile.width / 2 + appTile.iconSize / 2 - width + 7; y: appTile.topPadding - 6
+            width: Math.max(20, badgeText.implicitWidth + 10); height: 20; radius: 10; color: "#ff3b30"
+            z: 2
+            Text { id: badgeText; anchors.centerIn: parent; text: parent.count; color: "#ffffff"; font.family: root.typeface; font.pixelSize: 12; font.weight: Font.DemiBold }
+        }
+        // Jiggle-mode minus: removes the app from the home grid.
+        Rectangle {
+            objectName: appTile.destination + "Remove"
+            visible: root.homeEditing && !appTile.dock
+            x: appTile.width / 2 - appTile.iconSize / 2 - 7; y: appTile.topPadding - 7
+            width: 22; height: 22; radius: 11; color: "#e6d1d1d6"
+            z: 2
+            Rectangle { anchors.centerIn: parent; width: 10; height: 2; radius: 1; color: "#1c1c1e" }
+            TapHandler { margin: 10; onTapped: root.removeHomeItem(appTile.destination) }
         }
         // While this tile's app card is out, the card *is* the icon: the tile
         // stays hidden until the card has physically arrived on it (size and
@@ -1272,7 +1559,7 @@ Rectangle {
             const home = appTile.mapToItem(root, appTile.iconCenter.x, appTile.iconCenter.y)
             const startScale = appMotion.cardRect.width * appMotion.shownZoom / appTile.iconSize
             landSpring.jump(startScale)
-            landSpring.go(1, -0.9 - Math.min(0.5, root.lastFlickSpeed / 6000), 0.36, 0.6)
+            landSpring.go(1, -0.35 - Math.min(0.2, root.lastFlickSpeed / 12000), 0.28, 0.78)
             // approach is px per frame (smoothed); ~60 frames per second.
             const vx = Math.max(-500, Math.min(500, approachX * 60)), vy = Math.max(-500, Math.min(500, approachY * 60))
             landX.jump(c.x - home.x); landX.go(0, vx, 0.26, 0.72)
@@ -1299,7 +1586,6 @@ Rectangle {
                 scale: landSpring.value
                 transform: Translate { objectName: "landShift"; x: landX.value; y: landY.value }
             }
-            Copy { visible: !appTile.dock; color: root.nightInk; text: appTile.text; font.pixelSize: 12; font.weight: Font.Medium; anchors.horizontalCenter: parent.horizontalCenter }
         }
     }
 
@@ -1382,18 +1668,22 @@ Rectangle {
         anchors.fill: parent
         // Solid base so the sheet never shows the page beneath it.
         Rectangle { anchors.fill: parent; color: "#3d4f63" }
+        // Same wallpaper as home (built-in or the user's own), same crop, with
+        // a light blur and the lock's night grade so the clock stays legible.
         Image {
             id: mountainBackdrop
             objectName: "lockWallpaperImage"
-            anchors.fill: parent; source: "assets/mountain-mist.svg"
-            sourceSize.width: 1080; sourceSize.height: 2280
-            layer.enabled: true
-            layer.effect: MultiEffect {
-                blurEnabled: true
-                blur: 0.3
-                blurMax: 16
-            }
+            readonly property real aspect: implicitHeight > 0 ? implicitWidth / implicitHeight : 0.75
+            height: parent.height
+            width: Math.max(parent.width, height * aspect)
+            x: Math.max(parent.width - width, Math.min(0, parent.width / 2 - width * wallpaperImage.focusX))
+            source: wallpaperImage.source
+            sourceSize.height: root.customWallpaper ? 2280 : 0
+            asynchronous: root.customWallpaper
+            fillMode: Image.PreserveAspectCrop
+            smooth: true; mipmap: true
         }
+        Rectangle { anchors.fill: parent; color: "#0a1240"; opacity: root.customWallpaper ? 0.18 : 0.38 }
         Rectangle { anchors.fill: parent; color: "#493860"; opacity: root.lockWallpaper === "twilight" ? 0.32 : 0 }
         ShaderEffectSource {
             id: clockBackdropSource
@@ -1589,6 +1879,18 @@ Rectangle {
                 } font.family: root.typeface; font.pixelSize: root.largeText ? 15 : 11; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
             }
         }
+        // Flashlight shortcut (bottom left, as on iOS). Demo state only.
+        Rectangle {
+            objectName: "lockFlashlight"
+            x: 30; y: 676; width: 50; height: 50; radius: 25
+            color: root.flashDemo ? "#ffffff" : "#59000000"
+            scale: flashTap.pressed ? 1.15 : 1
+            Behavior on scale { SpringAnimation { spring: 6; damping: 0.45 } }
+            opacity: 1 - root.unlockPeek * 2
+            SignalIcon { anchors.centerIn: parent; width: 22; height: 22; symbol: "flash"; ink: root.flashDemo ? "#1c1c1e" : "#ffffff" }
+            TapHandler { id: flashTap; onTapped: root.flashDemo = !root.flashDemo }
+            Accessible.role: Accessible.Button; Accessible.name: "Flashlight, demo " + (root.flashDemo ? "on" : "off")
+        }
         Copy { y: 736; width: parent.width; horizontalAlignment: Text.AlignHCenter; text: "okemOS · demo"; font.pixelSize: 9; color: "#9db2c3" }
         Spring {
             id: popSpring; precision: 0.002
@@ -1638,35 +1940,525 @@ Rectangle {
         PageMotion { id: homeMotion; objectName: "homeMotion"; name: "home"; host: homePage; effectiveZoom: root.homeZoom; zoomOrigin: root.homeOrigin }
         // Full screen so the control-center blur layer covers all of home.
         anchors.fill: parent
-        layer.enabled: root.quickBlur > 0.01
+        // While paging, neither page may show outside the screen.
+        clip: pagerSpring.value < 0.999
+        layer.enabled: root.blurWarm
         layer.effect: BackdropBlur {}
-        Arrival { id: homeClockIn; item: homeClock; page: "home" }
-        Arrival { id: homeDateIn; item: homeDate; page: "home" }
         Arrival { id: homeDockIn; item: homeDock; page: "home"; pinned: root.dockReturning }
+        // Today View darkens the wallpaper as it slides in.
+        Rectangle { anchors.fill: parent; color: "#000000"; opacity: 0.35 * (1 - pagerSpring.value) }
+        // ---- Today View (page left of home) ----
+        Item {
+            id: todayContent
+            objectName: "todayView"
+            x: 16 - root.width + root.pagerShift; y: 52; width: parent.width - 32; height: 690
+            visible: pagerSpring.value < 0.999
+            Rectangle {
+                objectName: "todaySearch"
+                width: parent.width; height: 40; radius: 12; color: "transparent"
+                Frost { anchors.fill: parent; radius: parent.radius; tint: "#30ffffff"; z: -1 }
+                Row { x: 12; anchors.verticalCenter: parent.verticalCenter; spacing: 8
+                      SignalIcon { symbol: "search"; width: 16; height: 16; ink: "#ccffffff"; anchors.verticalCenter: parent.verticalCenter }
+                      Copy { text: "Search"; color: "#ccffffff"; font.pixelSize: 15 } }
+                TapHandler { onTapped: root.openLauncher("search", 0) }
+            }
+            Copy { y: 54; text: Qt.formatDate(root.now, "dddd d MMMM"); color: "#ffffff"; font.pixelSize: 22; font.weight: Font.DemiBold }
+            Flow {
+                y: 96; width: parent.width; spacing: 12
+                Repeater {
+                    model: [["upnext", 1], ["notes", 1], ["weather", 0.5], ["timer", 0.5]]
+                    delegate: Item {
+                        id: todayCell
+                        required property var modelData
+                        required property int index
+                        // Two half-width widgets share the last row.
+                        width: todayContent.width * modelData[1] - (modelData[1] < 1 ? 6 : 0)
+                        height: 150
+                        HomeWidget {
+                            id: todayWidget
+                            objectName: "todayWidget_" + todayCell.modelData[0]
+                            width: parent.width; height: 150
+                            kind: todayCell.modelData[0]
+                            now: root.now; typeface: root.typeface; note: root.note; events: root.calendarEvents
+                            temp: weatherView.temp; cond: weatherView.cond; condName: weatherView.conditionName(weatherView.cond)
+                            high: weatherView.high; low: weatherView.low; hourly: weatherView.hourly
+                            notesSurface: root.backgroundColor; notesInk: root.foreground; notesAccent: root.accent
+                            timerRunning: clockView.timerActive; timerText: clockView.fmtTimer(clockView.timerRemaining)
+                            timerFraction: clockView.timerTotal > 0 ? 1 - clockView.timerRemaining / clockView.timerTotal : 0
+                            pressed: todayTap.pressed
+                            TapHandler { id: todayTap; onTapped: root.launchFrom(root.widgetApp[todayWidget.kind], todayWidget) }
+                        }
+                    }
+                }
+            }
+        }
         Item {
         id: homeContent
-        x: 24; y: 92; width: parent.width - 48; height: 580
-        Copy { id: homeClock; color: root.nightInk; y: -28; text: root.timeText; font.pixelSize: 76; font.weight: Font.Light; font.letterSpacing: -4; opacity: homeClockIn.value; transform: Translate { x: homeClockIn.dx * homeClockIn.pull; y: homeClockIn.dy * homeClockIn.pull } }
-        Copy { id: homeDate; color: root.nightInk; y: 66; text: Qt.formatDate(root.now, "ddd, d MMMM"); font.pixelSize: 14; opacity: homeDateIn.value; transform: Translate { x: homeDateIn.dx * homeDateIn.pull; y: homeDateIn.dy * homeDateIn.pull } }
-        // Dock with every app, on frosted glass.
+        // iOS-style springboard: a 4-column grid of labelled icons and 2x2 /
+        // 4x2 widgets (first-fit from root.homeOrder) above a full-width dock.
+        x: 22 + root.pagerShift; y: 52; width: parent.width - 44; height: 690
+        opacity: 1 - 0.9 * Math.min(1, root.launcherReveal)
+        scale: 1 - 0.06 * Math.min(1, root.launcherReveal)
+        readonly property real cellW: width / 4
+        // Square cells (no labels): a small widget is a square, a medium one
+        // the same height and twice as wide.
+        readonly property real cellH: cellW
+        // Top-left of grid cell (column, row), for a 76x76 tile.
+        function cellX(c) { return c * cellW + (cellW - 76) / 2 }
+        function cellY(r) { return r * cellH + (cellH - 76) / 2 }
+        // Tap on empty home while editing: done.
+        TapHandler {
+            enabled: root.homeEditing && !gallery.visible
+            onTapped: (point) => {
+                const p = homeContent.mapToItem(editControls, point.position.x, point.position.y)
+                if (!editControls.contains(p)) root.homeEditing = false
+            }
+        }
+        Repeater {
+            model: root.homeWidgets
+            delegate: Item {
+                id: widgetCell
+                required property string modelData
+                readonly property string kind: modelData.slice(2)
+                readonly property var slot: root.homeLayout[modelData] || { c: 0, r: 0, w: 2, h: 2 }
+                objectName: "homeWidget_" + kind
+                x: slot.c * homeContent.cellW + 4 + widgetDrag.activeTranslation.x
+                y: slot.r * homeContent.cellH + 4 + widgetDrag.activeTranslation.y
+                width: slot.w * homeContent.cellW - 8; height: slot.h * homeContent.cellH - 8
+                z: widgetDrag.active ? 5 : 0
+                Behavior on x { enabled: !widgetDrag.active && root.homeEditing; SpringAnimation { spring: 4; damping: 0.42 } }
+                Behavior on y { enabled: !widgetDrag.active && root.homeEditing; SpringAnimation { spring: 4; damping: 0.42 } }
+                rotation: root.homeEditing && !widgetDrag.active ? 1.0 * Math.sin(root.wiggleT * 19 + kind.length) : 0
+                opacity: widgetIn.value
+                Arrival { id: widgetIn; page: "home" }
+                transform: Translate { x: widgetIn.dx * widgetIn.pull; y: widgetIn.dy * widgetIn.pull }
+                HomeWidget {
+                    id: homeWidgetFace
+                    objectName: "homeWidgetFace_" + widgetCell.kind
+                    anchors.fill: parent
+                    kind: widgetCell.kind
+                    now: root.now; typeface: root.typeface; note: root.note; events: root.calendarEvents
+                    temp: weatherView.temp; cond: weatherView.cond; condName: weatherView.conditionName(weatherView.cond)
+                    high: weatherView.high; low: weatherView.low; hourly: weatherView.hourly
+                    notesSurface: root.backgroundColor; notesInk: root.foreground; notesAccent: root.accent
+                    timerRunning: clockView.timerActive; timerText: clockView.fmtTimer(clockView.timerRemaining)
+                    timerFraction: clockView.timerTotal > 0 ? 1 - clockView.timerRemaining / clockView.timerTotal : 0
+                    pressed: widgetTap.pressed && !root.homeEditing
+                }
+                TapHandler {
+                    id: widgetTap
+                    onTapped: if (!root.homeEditing) root.launchFrom(root.widgetApp[widgetCell.kind], widgetCell)
+                    onLongPressed: if (!root.homeEditing) root.showQuickActions(root.widgetApp[widgetCell.kind], widgetCell.kind, widgetCell)
+                }
+                DragHandler {
+                    id: widgetDrag
+                    target: null
+                    enabled: root.homeEditing
+                    onActiveChanged: if (!active) root.dropHomeItem(widgetCell.modelData, Qt.point(widgetCell.x + 40, widgetCell.y + 40))
+                }
+                Rectangle {
+                    objectName: "removeWidget_" + widgetCell.kind
+                    visible: root.homeEditing
+                    x: -8; y: -8; width: 22; height: 22; radius: 11; color: "#e6d1d1d6"
+                    Rectangle { anchors.centerIn: parent; width: 10; height: 2; radius: 1; color: "#1c1c1e" }
+                    TapHandler { margin: 10; onTapped: root.removeHomeItem(widgetCell.modelData) }
+                }
+            }
+        }
+        AppTile { id: clockTile; objectName: "clockApp"; text: "Clock"; destination: "clock"; staggerPage: "home" }
+        AppTile { id: calendarTile; objectName: "calendarApp"; text: "Calendar"; destination: "calendar"; staggerPage: "home" }
+        AppTile { id: weatherTile; objectName: "weatherApp"; text: "Weather"; destination: "weather"; staggerPage: "home" }
+        AppTile { id: aboutTile; objectName: "aboutApp"; text: "About"; destination: "about"; staggerPage: "home" }
+        // Search pill above the dock (same as swiping down on home); page
+        // dots show while the pager moves.
+        Rectangle {
+            id: homeSearchPill
+            objectName: "homeSearchPill"
+            enabled: !root.homeEditing
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: homeDock.y - 40; width: 92; height: 28; radius: 14
+            color: "transparent"
+            opacity: (homeDockIn.pinned ? 1 : homeDockIn.value) * (pagerSpring.running || homeSwipeSurface.pager || root.homeEditing ? 0 : 1)
+            Frost { anchors.fill: parent; radius: parent.radius; tint: "#30ffffff"; z: -1 }
+            Row {
+                anchors.centerIn: parent; spacing: 5
+                SignalIcon { symbol: "search"; width: 12; height: 12; ink: "#ffffff"; anchors.verticalCenter: parent.verticalCenter }
+                Copy { text: "Search"; color: "#ffffff"; font.pixelSize: 12; font.weight: Font.Medium }
+            }
+            TapHandler { margin: 8; onTapped: root.openLauncher("search", 0) } // 44-high target
+        }
+        Row {
+            objectName: "pageDots"
+            anchors.horizontalCenter: parent.horizontalCenter; y: homeDock.y - 28; spacing: 8
+            opacity: root.homeEditing ? 0 : 1 - homeSearchPill.opacity
+            Repeater { model: 2
+                Rectangle { required property int index; width: 7; height: 7; radius: 3.5
+                            color: Qt.rgba(1, 1, 1, Math.abs(index - pagerSpring.value) < 0.5 ? 1 : 0.4) } }
+        }
+        // Full-width dock on frosted glass.
         Rectangle {
             id: homeDock
-            y: 508; x: (parent.width - width) / 2
-            width: dockRow.width + 20; height: 80; radius: 32
+            y: parent.height - height; x: -8
+            width: parent.width + 16; height: 84; radius: 34
             color: "transparent"
             border.width: 1; border.color: "#2effffff"
             opacity: homeDockIn.pinned ? 1 : homeDockIn.value
             Frost { anchors.fill: parent; radius: parent.radius; tint: "#2effffff"; z: -1 }
             Row {
                 id: dockRow
-                anchors.centerIn: parent; spacing: 2
+                anchors.centerIn: parent; spacing: 24
                 AppTile { id: settingsTile; objectName: "settingsApp"; dock: true; text: "Settings"; destination: "settings"; staggerPage: "home" }
                 AppTile { id: notesTile; objectName: "notesApp"; dock: true; text: "Notes"; destination: "notes"; staggerPage: "home" }
                 AppTile { id: terminalTile; objectName: "terminalApp"; dock: true; text: "Terminal"; destination: "terminal"; staggerPage: "home" }
-                AppTile { id: clockTile; objectName: "clockApp"; dock: true; text: "Clock"; destination: "clock"; staggerPage: "home" }
-                AppTile { id: aboutTile; objectName: "aboutApp"; dock: true; text: "About"; destination: "about"; staggerPage: "home" }
             }
         }
+        }
+        // Jiggle-mode controls: "+" widget gallery and Done.
+        Row {
+            id: editControls
+            objectName: "editControls"
+            visible: root.homeEditing
+            anchors.horizontalCenter: parent.horizontalCenter; y: homeContent.y + homeDock.y - 42; spacing: 10
+            Repeater {
+                model: [["+", "editAdd"], ["Done", "editDone"]]
+                delegate: Rectangle {
+                    id: editPill
+                    required property var modelData
+                    objectName: modelData[1]
+                    width: modelData[0] === "+" ? 34 : 64; height: 30; radius: 15; color: "transparent"
+                    Frost { anchors.fill: parent; radius: parent.radius; tint: "#55ffffff"; z: -1 }
+                    Copy { anchors.centerIn: parent; text: editPill.modelData[0]; color: "#ffffff"; font.pixelSize: editPill.modelData[0] === "+" ? 20 : 14; font.weight: Font.DemiBold }
+                    TapHandler { margin: 7; onTapped: if (editPill.modelData[1] === "editDone") root.homeEditing = false; else galleryIn.go(1, null, 0.42, 0.84) }
+                }
+            }
+        }
+    }
+
+    // Widget gallery (jiggle mode "+"): widgets not on home, tap to add.
+    Spring { id: galleryIn; precision: 0.001 }
+    Item {
+        id: gallery
+        objectName: "widgetGallery"
+        anchors.fill: parent
+        z: 2.7
+        visible: galleryIn.value > 0.002
+        Rectangle { anchors.fill: parent; color: "#000000"; opacity: 0.4 * galleryIn.value
+                    TapHandler { onTapped: galleryIn.go(0, null, 0.3, 1) } }
+        Rectangle {
+            width: parent.width; height: 470; radius: 28; color: "#f21c1c1e"
+            y: parent.height - height * galleryIn.value + 28
+            Copy { x: 20; y: 18; text: "Add Widget"; color: "#ffffff"; font.pixelSize: 20; font.weight: Font.Bold }
+            Copy { anchors.right: parent.right; anchors.rightMargin: 20; y: 20; text: "Close"; color: "#0a84ff"; font.pixelSize: 16
+                   TapHandler { margin: 10; onTapped: galleryIn.go(0, null, 0.3, 1) } }
+            Flickable {
+                x: 16; y: 60; width: parent.width - 32; height: 390; clip: true
+                contentHeight: galleryGrid.height
+                Flow {
+                    id: galleryGrid
+                    width: parent.width; spacing: 12
+                    Repeater {
+                        model: Object.keys(root.widgetSpans).filter(k => root.homeOrder.indexOf("w:" + k) < 0)
+                        delegate: Column {
+                            id: galleryItem
+                            required property string modelData
+                            objectName: "galleryAdd_" + modelData
+                            spacing: 6
+                            readonly property bool wide: root.widgetSpans[modelData][0] === 4
+                            HomeWidget {
+                                width: galleryItem.wide ? galleryGrid.width : (galleryGrid.width - 12) / 2; height: 140
+                                kind: galleryItem.modelData
+                                now: root.now; typeface: root.typeface; note: root.note; events: root.calendarEvents
+                                temp: weatherView.temp; cond: weatherView.cond; condName: weatherView.conditionName(weatherView.cond)
+                                high: weatherView.high; low: weatherView.low; hourly: weatherView.hourly
+                                notesSurface: root.backgroundColor; notesInk: root.foreground; notesAccent: root.accent
+                                pressed: galleryTap.pressed
+                                TapHandler { id: galleryTap; onTapped: { root.addHomeItem("w:" + galleryItem.modelData, true); galleryIn.go(0, null, 0.3, 1) } }
+                            }
+                            Copy { anchors.horizontalCenter: parent.horizontalCenter; text: root.widgetTitles[galleryItem.modelData]; color: "#ffffff"; font.pixelSize: 13 }
+                        }
+                    }
+                }
+            }
+            Copy { visible: galleryGrid.children.length <= 1; x: 20; y: 80; text: "All widgets are on your Home Screen."; color: "#8e8e93" }
+        }
+    }
+
+    // Long-press menu: blurred-dark backdrop, the lifted icon and its actions.
+    Item {
+        id: quickActions
+        objectName: "quickActions"
+        anchors.fill: parent
+        z: 2.8
+        visible: (root.qaApp !== "" || root.qaWidget !== "") && qaSpring.value > 0.002
+        readonly property real v: Math.max(0, qaSpring.value)
+        readonly property var actions: root.quickActionsFor(root.qaApp, root.qaWidget)
+        Rectangle { anchors.fill: parent; color: "#000000"; opacity: 0.45 * Math.min(1, quickActions.v)
+                    TapHandler { onTapped: root.hideQuickActions() } }
+        AppIcon {
+            visible: root.qaWidget === ""
+            app: root.qaApp
+            x: root.qaRect.x + (root.qaRect.width - width) / 2; y: root.qaRect.y + 8
+            scale: 1 + 0.08 * quickActions.v
+        }
+        Rectangle {
+            id: qaMenu
+            objectName: "quickMenu"
+            readonly property bool below: root.qaRect.y + root.qaRect.height + height + 20 < root.height
+            width: 236; height: qaColumn.height; radius: 14; color: "#eef2f2f7"
+            clip: true
+            x: Math.max(12, Math.min(root.width - width - 12, root.qaRect.x + root.qaRect.width / 2 - width / 2))
+            y: below ? root.qaRect.y + (root.qaWidget === "" ? 72 : root.qaRect.height + 8) : root.qaRect.y - height - 8
+            transformOrigin: below ? Item.Top : Item.Bottom
+            scale: 0.5 + 0.5 * quickActions.v
+            opacity: Math.min(1, quickActions.v * 1.5)
+            Column {
+                id: qaColumn
+                width: parent.width
+                Repeater {
+                    model: quickActions.actions
+                    delegate: Rectangle {
+                        id: qaRow
+                        required property var modelData
+                        required property int index
+                        objectName: "qa_" + modelData.id
+                        width: qaColumn.width; height: 46
+                        color: qaTap.pressed ? "#26000000" : "transparent"
+                        Rectangle { visible: qaRow.index > 0; width: parent.width; height: 1; color: "#1f000000" }
+                        Copy { x: 16; anchors.verticalCenter: parent.verticalCenter; text: qaRow.modelData.title; color: qaRow.modelData.danger ? "#ff3b30" : "#1c1c1e"; font.pixelSize: 15 }
+                        SignalIcon { anchors.right: parent.right; anchors.rightMargin: 14; anchors.verticalCenter: parent.verticalCenter; width: 18; height: 18
+                                     symbol: qaRow.modelData.symbol; ink: qaRow.modelData.danger ? "#ff3b30" : "#1c1c1e" }
+                        TapHandler { id: qaTap; onTapped: root.runQuickAction(qaRow.modelData.id) }
+                    }
+                }
+            }
+        }
+    }
+
+    // ---- Home launcher: swipe down for search, swipe up for the app drawer ----
+    // One overlay with two modes. The finger drives `launcherSpring` directly
+    // (rubber-banding past full), and release projects the flick ~0.2 s ahead
+    // to decide, then the same spring carries on with the finger's speed.
+    property string launcherMode: ""
+    readonly property real launcherSpan: launcherMode === "drawer" ? 420 : 220
+    readonly property real launcherReveal: Math.max(0, launcherSpring.value)
+    property string launcherQuery: ""
+    Spring {
+        id: launcherSpring
+        precision: 0.001
+        onRested: if (target === 0) { root.launcherMode = ""; root.launcherQuery = "" }
+    }
+    function openLauncher(mode, velocity) {
+        if (page !== "home" || locked) return
+        launcherMode = mode
+        launcherSpring.go(1, velocity || 0, 0.42, 0.8)
+        if (mode === "search") Qt.callLater(() => launcherField.forceActiveFocus())
+    }
+    function closeLauncher(velocity) {
+        if (launcherMode === "") return
+        root.forceActiveFocus()
+        launcherSpring.go(0, velocity || 0, 0.3, 1)
+        if (!launcherSpring.running) { launcherMode = ""; launcherQuery = "" }
+    }
+    function launchFromLauncher(app, item) {
+        const p = item.mapToItem(root, item.width / 2, item.height / 2)
+        launchTile = tileFor(app)
+        launcherSpring.go(0, 0, 0.2, 1)
+        openPage(app, p)
+    }
+    // Swipe surface on home (below the dock and edges, which keep their gestures).
+    Item {
+        id: homeSwipeSurface
+        objectName: "homeSwipeSurface"
+        anchors.fill: parent
+        z: -1
+        property var samples: []
+        property real sign: 1
+        // Sideways drags page between Today View and home (decided at start).
+        property bool pager: false
+        property real pagerStart: 1
+        DragHandler {
+            id: homeSwipe
+            target: null
+            enabled: root.page === "home" && !root.locked && root.gesture === "" && root.searchMode === ""
+                     && !root.homeEditing && (root.launcherMode === "" || active)
+            onActiveChanged: {
+                if (active) {
+                    homeSwipeSurface.samples = []
+                    const dx0 = centroid.scenePosition.x - centroid.scenePressPosition.x
+                    const d = centroid.scenePosition.y - centroid.scenePressPosition.y
+                    if (Math.abs(dx0) > Math.abs(d)) {
+                        homeSwipeSurface.pager = true
+                        homeSwipeSurface.pagerStart = pagerSpring.value
+                        pagerSpring.stop()
+                        return
+                    }
+                    homeSwipeSurface.sign = d >= 0 ? 1 : -1
+                    root.launcherMode = d >= 0 ? "search" : "drawer"
+                    launcherSpring.stop()
+                    return
+                }
+                if (homeSwipeSurface.pager) {
+                    homeSwipeSurface.pager = false
+                    // Project the flick ~0.2 s ahead and settle on the nearer page.
+                    const pv = root.releaseVelocity(homeSwipeSurface.samples) / root.width
+                    const goal = pagerSpring.value - pv * 0.2 < 0.5 ? 0 : 1
+                    pagerSpring.go(goal, -pv, 0.4, 0.86)
+                    return
+                }
+                if (root.launcherMode === "") return
+                const p = launcherSpring.value * root.launcherSpan
+                const v = root.releaseVelocity(homeSwipeSurface.samples)
+                if (v > -250 && p + v * 0.2 > root.launcherSpan * 0.35) root.openLauncher(root.launcherMode, v / root.launcherSpan)
+                else root.closeLauncher(v / root.launcherSpan)
+            }
+            onCentroidChanged: {
+                if (active && homeSwipeSurface.pager) {
+                    const dx = centroid.scenePosition.x - centroid.scenePressPosition.x
+                    const x = homeSwipeSurface.pagerStart - dx / root.width
+                    // Rubber-band past either page.
+                    pagerSpring.jump(x < 0 ? x * 0.25 : x > 1 ? 1 + (x - 1) * 0.25 : x)
+                    homeSwipeSurface.samples = homeSwipeSurface.samples.concat([{ t: Date.now(), d: dx }]).slice(-8)
+                    return
+                }
+                if (!active || root.launcherMode === "") return
+                const raw = (centroid.scenePosition.y - centroid.scenePressPosition.y) * homeSwipeSurface.sign
+                const x = Math.max(0, raw) / root.launcherSpan
+                launcherSpring.jump(x <= 1 ? x : 1 + (x - 1) * 0.2)
+                homeSwipeSurface.samples = homeSwipeSurface.samples.concat([{ t: Date.now(), d: raw }]).slice(-8)
+            }
+        }
+    }
+    Item {
+        id: launcher
+        objectName: "launcher"
+        anchors.fill: parent
+        z: 2.5
+        visible: root.launcherMode !== "" && root.launcherReveal > 0.002
+        // Only live on home: once an app opens over it, it is just fading out.
+        enabled: root.page === "home" && launcherSpring.target !== 0
+        readonly property real r: Math.min(1, root.launcherReveal)
+        readonly property bool drawer: root.launcherMode === "drawer"
+        Rectangle { anchors.fill: parent; color: "#000000"; opacity: 0.38 * launcher.r }
+        // Tap outside the content or swipe back the way it came to close.
+        TapHandler { onTapped: root.closeLauncher() }
+        DragHandler {
+            target: null
+            xAxis.enabled: false
+            property var samples: []
+            property real start: 1
+            onActiveChanged: {
+                if (active) { samples = []; start = launcherSpring.value; launcherSpring.stop(); return }
+                if (root.launcherMode === "") return
+                const v = root.releaseVelocity(samples)
+                if (launcherSpring.value + v * 0.2 / root.launcherSpan < 0.65) root.closeLauncher(v / root.launcherSpan)
+                else root.openLauncher(root.launcherMode, v / root.launcherSpan)
+            }
+            onCentroidChanged: {
+                if (!active) return
+                // Measured in the opening direction (down for search, up for the drawer).
+                const raw = (centroid.scenePosition.y - centroid.scenePressPosition.y) * (launcher.drawer ? -1 : 1)
+                const x = start + raw / root.launcherSpan
+                launcherSpring.jump(x <= 1 ? Math.max(0, x) : 1 + (x - 1) * 0.2)
+                samples = samples.concat([{ t: Date.now(), d: raw }]).slice(-8)
+            }
+        }
+        // Search field: drops from the top (search) or rides with the drawer.
+        Rectangle {
+            id: launcherBar
+            x: 16; width: parent.width - 32; height: 46; radius: 23
+            y: launcher.drawer ? drawerSheet.y + 18 : 44 + 56 * root.launcherReveal - 56
+            opacity: launcher.drawer ? 1 : launcher.r
+            scale: launcher.drawer ? 1 : 0.92 + 0.08 * launcher.r
+            color: "#33ffffff"
+            border.width: 1; border.color: "#26ffffff"
+            SignalIcon { x: 14; anchors.verticalCenter: parent.verticalCenter; width: 18; height: 18; symbol: "search"; ink: "#ccffffff" }
+            TextField {
+                id: launcherField
+                objectName: "launcherField"
+                x: 40; width: parent.width - 52; height: parent.height
+                background: null
+                color: "#ffffff"; placeholderText: "Search apps and notes"; placeholderTextColor: "#99ffffff"
+                font.family: root.typeface; font.pixelSize: 16
+                text: root.launcherQuery
+                onTextEdited: root.launcherQuery = text
+                Keys.onEscapePressed: root.closeLauncher()
+                onAccepted: { const r = root.searchResults(root.launcherQuery); if (r.length) root.launchFromLauncher(r[0].app, launcherBar) }
+            }
+        }
+        // Search results (search mode).
+        Column {
+            objectName: "launcherResults"
+            visible: !launcher.drawer
+            x: 16; width: parent.width - 32
+            y: launcherBar.y + 64 + 24 * (1 - launcher.r)
+            opacity: Math.max(0, (launcher.r - 0.3) / 0.7)
+            spacing: 6
+            Copy { text: root.launcherQuery === "" ? "Suggestions" : "Results"; color: "#b3ffffff"; font.pixelSize: 13; font.weight: Font.DemiBold; leftPadding: 4 }
+            Repeater {
+                model: root.searchResults(root.launcherQuery)
+                delegate: Rectangle {
+                    id: hit
+                    required property var modelData
+                    objectName: "launcherHit_" + modelData.app
+                    width: parent.width; height: 60; radius: 18
+                    color: hitTap.pressed ? "#33ffffff" : "#1fffffff"
+                    AppIcon { id: hitIcon; app: hit.modelData.app; size: 40; x: 10; anchors.verticalCenter: parent.verticalCenter }
+                    Column {
+                        x: 62; anchors.verticalCenter: parent.verticalCenter; width: parent.width - 72
+                        Copy { width: parent.width; text: hit.modelData.title; color: "#ffffff"; font.pixelSize: 15; font.weight: Font.DemiBold; elide: Text.ElideRight }
+                        Copy { width: parent.width; text: hit.modelData.detail; color: "#b3ffffff"; font.pixelSize: 12; elide: Text.ElideRight }
+                    }
+                    TapHandler { id: hitTap; onTapped: root.launchFromLauncher(hit.modelData.app, hitIcon) }
+                }
+            }
+        }
+        // App drawer sheet (drawer mode): rises from the bottom.
+        Item {
+            id: drawerSheet
+            objectName: "drawerSheet"
+            visible: launcher.drawer
+            width: parent.width; height: parent.height - 70
+            y: 70 + (parent.height - 70) * 0.55 * (1 - root.launcherReveal)
+            opacity: Math.min(1, root.launcherReveal * 1.6)
+            Copy { objectName: "appLibraryTitle"; x: 24; y: 74; text: "App Library"; color: "#ffffff"; font.pixelSize: 15; font.weight: Font.DemiBold }
+            Copy { anchors.right: parent.right; anchors.rightMargin: 24; y: 76; text: "Hold an app to add it to Home"; color: "#99ffffff"; font.pixelSize: 11 }
+            Grid {
+                id: drawerGrid
+                x: 20; y: 104; width: parent.width - 40
+                columns: 4
+                readonly property real cellW: width / 4
+                Repeater {
+                    model: root.searchResults(root.launcherQuery).filter(h => h.detail === "App")
+                    delegate: Item {
+                        id: cell
+                        required property var modelData
+                        required property int index
+                        objectName: "drawerApp_" + modelData.app
+                        width: drawerGrid.cellW; height: 96
+                        // Rows settle with a small stagger.
+                        readonly property real lag: Math.max(0, Math.min(1, (root.launcherReveal - 0.08 * Math.floor(index / 4)) / 0.92))
+                        opacity: lag
+                        transform: Translate { y: 30 * (1 - cell.lag) }
+                        AppIcon {
+                            id: cellIcon
+                            app: cell.modelData.app
+                            anchors.horizontalCenter: parent.horizontalCenter; y: 6
+                            dim: cellTap.pressed ? 1 : 0
+                            scale: cellTap.pressed ? 0.9 : 1
+                            Behavior on scale { enabled: !root.reducedMotion; SpringAnimation { spring: 6; damping: 0.4 } }
+                        }
+                        Copy { y: 66; width: parent.width; horizontalAlignment: Text.AlignHCenter; text: cell.modelData.title; color: "#ffffff"; font.pixelSize: 12; elide: Text.ElideRight }
+                        TapHandler {
+                            id: cellTap
+                            onTapped: root.launchFromLauncher(cell.modelData.app, cellIcon)
+                            // Re-adds an app removed from the home grid.
+                            onLongPressed: if (root.homeOrder.indexOf(cell.modelData.app) < 0 && ["settings", "notes", "terminal"].indexOf(cell.modelData.app) < 0) {
+                                root.addHomeItem(cell.modelData.app, false); root.closeLauncher()
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -1923,15 +2715,39 @@ Rectangle {
     AppCard {
         id: clockSurface
         objectName: "clockPage"
-        name: "clock"
-        Column {
-            id: clockPage
-            x: 24; y: 92; width: parent.width - 48; spacing: 24
-            Copy { text: "Clock"; font.pixelSize: 32; font.weight: Font.Medium }
-            Copy { text: root.timeText; font.pixelSize: 76; font.weight: Font.Light; font.letterSpacing: -4 }
-            Rectangle { width: 48; height: 3; color: root.accent }
-            Copy { text: root.dateText; font.pixelSize: 18 }
-            Copy { width: parent.width; text: "Live local time from the host. No alarms or background services."; color: root.muted; font.pixelSize: 14 }
+        name: "clock"; surfaceColor: "#000000"
+        ClockView {
+            id: clockView
+            objectName: "clockView"
+            anchors.fill: parent
+            now: root.now; typeface: root.typeface
+            onTimerFinished: label => root.postBanner("clock", "Timer", label)
+        }
+    }
+
+    AppCard {
+        id: calendarSurface
+        objectName: "calendarPage"
+        name: "calendar"; surfaceColor: "#ffffff"
+        CalendarView {
+            id: calendarView
+            objectName: "calendarView"
+            anchors.fill: parent
+            now: root.now; typeface: root.typeface
+            events: root.calendarEvents
+            onEventsEdited: e => root.calendarEvents = e
+        }
+    }
+
+    AppCard {
+        id: weatherSurface
+        objectName: "weatherPage"
+        name: "weather"; surfaceColor: "#2f7fe0"
+        WeatherView {
+            id: weatherView
+            objectName: "weatherView"
+            anchors.fill: parent
+            now: root.now; typeface: root.typeface
         }
     }
 
@@ -1951,7 +2767,10 @@ Rectangle {
             objectName: "terminalLoader"
             x: 22; y: 80; width: root.width - 44; height: root.height - 80 - 48
             active: false
+            // Full pty terminal if qmltermwidget is installed, else the
+            // built-in line shell (BasicTerminal + C++ ShellProcess).
             source: "TerminalView.qml"
+            onStatusChanged: if (status === Loader.Error && source.toString().endsWith("TerminalView.qml")) source = "BasicTerminal.qml"
             onLoaded: if (root.page === "terminal") forceActiveFocus()
         }
         Connections {
@@ -1970,14 +2789,10 @@ Rectangle {
             Copy { text: "Terminal unavailable"; color: "#ffffff"; font.pixelSize: 22; font.weight: Font.Medium }
             Copy {
                 width: parent.width; color: "#c0c4cc"; font.pixelSize: 14
-                text: root.allowTerminal ? "The qmltermwidget QML module is not installed. Install it, then restart okemOS:"
+                text: root.allowTerminal ? "No terminal backend could be loaded (qmltermwidget or the built-in shell)."
                                          : "Terminal sessions are turned off for this session."
             }
-            Rectangle {
-                visible: root.allowTerminal
-                width: parent.width; height: 44; radius: 10; color: "#2c2c32"
-                Text { anchors.centerIn: parent; text: "sudo pacman -S qmltermwidget"; color: "#8ff0a4"; font.family: "Monospace"; font.pixelSize: 13 }
-            }
+
         }
     }
     function startTerminal() {
@@ -2361,8 +3176,39 @@ Rectangle {
             }
         }
     }
+    // iOS-style banner notification.
+    Rectangle {
+        id: bannerItem
+        objectName: "banner"
+        z: 6
+        visible: bannerSpring.value > 0.002
+        x: 10; width: parent.width - 20; height: 68; radius: 22
+        y: -height - 10 + (height + 46) * bannerSpring.value + Math.min(0, bannerDrag.activeTranslation.y)
+        color: "#f22c2c2e"
+        AppIcon { x: 12; anchors.verticalCenter: parent.verticalCenter; size: 38; app: root.banner.app }
+        Column {
+            x: 62; anchors.verticalCenter: parent.verticalCenter; width: parent.width - 120
+            Text { text: root.banner.title; color: "#ffffff"; font.family: root.typeface; font.pixelSize: 15; font.weight: Font.DemiBold }
+            Text { width: parent.width; text: root.banner.body; color: "#d9ffffff"; font.family: root.typeface; font.pixelSize: 13; elide: Text.ElideRight }
+        }
+        Text { anchors.right: parent.right; anchors.rightMargin: 16; y: 14; text: "now"; color: "#99ffffff"; font.family: root.typeface; font.pixelSize: 12 }
+        TapHandler {
+            onTapped: {
+                bannerSpring.go(0, null, 0.3, 1)
+                root.dismissNotification(root.notifications.length ? root.notifications[0].key : -1)
+                if (!root.locked) root.launchFrom(root.banner.app, null)
+            }
+        }
+        DragHandler {
+            id: bannerDrag
+            target: null; xAxis.enabled: false
+            onActiveChanged: if (!active && activeTranslation.y < -20) bannerSpring.go(0, null, 0.26, 1)
+        }
+    }
     onPageChanged: {
         ccSettle()
+        // Leaving home always closes the launcher (fading if it is still up).
+        if (page !== "home" && launcherMode !== "" && launcherSpring.target !== 0) launcherSpring.go(0, null, 0.2, 1)
         if (page !== "lock") { coverReturn = ""; notesExpanded = false }
         // Do not leave keyboard input attached to retained, exiting content.
         root.forceActiveFocus()

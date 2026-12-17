@@ -2,13 +2,100 @@
 
 ## Design direction
 
+**Widget/app consistency:** `AppStyle.js` shares Clock surfaces/accents,
+Calendar accents, and condition-based Weather gradients. `WeatherGlyph.qml`
+renders the same forecast symbols in the app and widgets. Weather widgets now
+consume the app's hourly forecast directly, rather than approximating it with a
+different temperature curve and placeholder circles. All widget locations
+(home, Today, gallery) receive this data and Notes' actual shell colors.
+
+**Icon refinement (2026-12-17):** the seven app icons now share an original
+iOS-inspired continuous rounded-square outline, with straight sides and smooth
+cubic corners (not an exact iOS 27 system mask). `scripts/generate-icons.py`
+exports both SVG artwork and `assets/icons/icon-shape.js`; the shell uses that
+same outline for pressed states and its 22.37% circular-equivalent radius for
+app-card transitions. Artwork uses a cohesive palette, centered symbols, and
+clearer small-size details. Calendar retains its live weekday/date overlay.
+
+The simulator screen is a full rectangle (no outer phone-display mask).
+App corners grow with the opening card and flatten smoothly only over the final
+10% of the launch. Fully opened app cards have zero corner radius and fill the
+shell; rounded corners return as a gesture shrinks the card.
+
+Reference refinement: the user-provided iOS 26 DB6 clip in Downloads is 886×1920,
+30 fps, 6.83 s. Frame inspection shows early tall-card proportions and roughly
+200–250 ms of main opening expansion. App aspect now resolves rapidly, then
+content scales uniformly with centered clipping. Non-gesture cards stay within
+the display, preserving top/bottom corners. Launch response is 0.32 s, closing
+0.34 s (critically damped) in that reference pass; later close tuning below supersedes it. Icon
+landing bounce is restrained. These are approximations, not a 1:1 match or
+Apple's private spring parameters. Rounded-body clipping remains active until
+the radius reaches zero, including spring overshoot at full-screen size.
+
+Icon handoff uses complementary icon/app opacity over one shared reveal range.
+The original continuous-corner SVG sits outside the app-body circular mask so
+its corners are not trimmed. Aspect expansion begins after the initial icon
+pose and completes with the content reveal, rather than stretching instantly.
+
+Gesture close preserves physics when baking the release rectangle: translation
+and zoom velocities are converted to independent center and size spring units
+before transforms reset. Closing uses response 0.38 s / damping 0.88, retaining
+momentum and a restrained spring response rather than a critically damped stop.
+
+Shrink-before-placement refinement: closing size uses 0.65× the close response
+(0.247 s), while position uses 1.15× (0.437 s), critically damped. Both begin
+immediately with independent gesture velocities: the card gets small first,
+then settles onto its icon without a timer, pause, or velocity reset. Regression
+coverage requires size progress to lead position by over 0.15 at 120 ms.
+Apple's WWDC23 “Animate with springs” (10158) describes independent springs and
+timings in app launches and continuous gesture velocity; these chosen close
+parameters implement the requested behavior, not Apple's private constants.
+
+The wallpaper also blurs with home depth during app opening and sharpens during
+closing, including interactive gestures. Only the wallpaper gets this app blur;
+icons and app content stay sharp. Existing control-center blur is combined with
+it using the stronger reveal, not stacked as a second effect.
+
+**Widgets and springboard (2026-12-17):** the home grid is model-driven:
+`root.homeOrder` lists apps and `w:<kind>` widgets, placed first-fit on a
+4x6 grid (`homeLayout`; widgets are 2x2 or 4x2). Items that do not fit are
+not shown (there is only one home page). Every widget is live and tappable
+(`HomeWidget.qml`): analog clock, calendar (date and next events), Up Next,
+Notes (the scratchpad text), weather (demo data), a timer that follows the
+Clock app, and battery (demo level). New apps: Calendar (`CalendarView.qml`:
+month grid, swipe or arrows to change month, add/remove events kept in memory
+and shared with the widgets) and Weather (`WeatherView.qml`: deterministic
+demo forecast, labelled "DEMO FORECAST · OFFLINE"). Clock is now
+`ClockView.qml`, with World Clock, Alarms (session toggles), Stopwatch and
+Timers tabs. A finished timer posts a notification and a banner that drops
+from the top. Swipe right on home for the Today View page (page dots show
+while paging). Long-press an icon or widget for quick actions: app shortcuts,
+Edit Home Screen, Remove. Edit (jiggle) mode supports minus to remove, drag
+to reorder, "+" to open the widget gallery, and Done, Escape or a tap on
+empty space to finish. Hold an app in the App Library (swipe up) to put a
+removed app back. Icons show red badges counted from notifications. The lock
+screen has a flashlight button (bottom left; demo state only).
+
+**Widget launches close back into the widget:** `openPage(app, origin, source)` records the widget in `widgetReturn` and on the card (`PageMotion.launchItem`). Closing (button, swipe-up or edge-back) aims through `aimReturn()`: the card shrinks to the widget's own rect (`launchSize`), shows a live `ShaderEffectSource` copy of the widget while it is small, and hides the real widget until it has landed pixel-exact. A Today View widget is only targeted while Today is showing; a removed widget falls back to the app icon. Opening the app from its icon, the launcher or a banner clears the widget link.
+
+**Home layout and backdrop:** grid cells are square (`cellH = cellW`), so a small widget is a square and a medium one is the same height at double width. Icons are 62 px with no labels. The home wallpaper is always fully opaque because it is the backdrop of every transition; fading it with home used to let the black window show through mid-transition.
+
+**Home grid update (2026-12-17):** home is an iOS-style springboard: a
+4-column grid (cells sized for up to 6 rows of labelled icons) with a 2x2
+clock widget and 2x2 calendar widget on top, Clock and About in the grid,
+Settings/Notes/Terminal in a full-width frosted dock, and a Search pill above
+the dock (same as swiping down). Terminal now always works: if qmltermwidget
+is missing it falls back to a built-in line shell (`BasicTerminal.qml` + the
+C++ `ShellProcess`, bash on pipes; plain commands, pipes and `cd` work,
+full-screen programs like vim need qmltermwidget).
+
 **GNOME update (2026-12-16):** a top bar with the status pill (Adwaita
 signal/Wi-Fi/sound/battery glyphs → quick settings) in the top-left corner,
 and centred date/time. There is no app drawer: every app is in the dock.
 App icons are iOS-style QML icons (`AppIcon` in `Shell.qml`: a superellipse
 "squircle" with a gradient, top sheen and white Adwaita glyph, colours in `Shell.appIcons`) in a dock. A **Terminal** app runs a real shell through the optional
 `qmltermwidget` QML module (`sudo pacman -S qmltermwidget`); without it the app
-shows install instructions. Icon sources and licenses: `ui/qml/assets/icons/README.md`.
+uses the built-in line shell. Icon sources and licenses: `ui/qml/assets/icons/README.md`.
 
 **User wallpaper:** the home wallpaper can be any local image, read at runtime
 and never copied into the repo:
@@ -196,6 +283,9 @@ QEMU integration or physical device operation.
 | `ui/qml/Shell.qml` | Palette/type tokens, demo state, pages and reusable controls |
 | `ui/qml/SignalIcon.qml` | Adwaita symbolic glyphs (16-unit grid) re-inked at runtime, data-URI rendered by Qt |
 | `ui/qml/TerminalView.qml` | qmltermwidget terminal, loaded at runtime (a resource, not compiled, so builds work without the module) |
+| `ui/qml/HomeWidget.qml` | Every home/Today widget face (clock, calendar, upnext, notes, weather, timer, battery) |
+| `ui/qml/ClockView.qml`, `CalendarView.qml`, `WeatherView.qml` | Clock (world/alarms/stopwatch/timer), Calendar and Weather (demo data) apps |
+| `ui/qml/BasicTerminal.qml`, `ui/shellprocess.{h,cpp}` | Fallback terminal when qmltermwidget is missing: bash on pipes, ANSI stripped, Ctrl+C interrupts the running command |
 | `ui/qml/assets/icons/` | Icon license/source README (glyphs live in `SignalIcon.qml`) |
 | `ui/qml/assets/landscape.svg` | Original curved sky, ridge, water and sand wallpaper (no longer displayed) |
 | `ui/qml/assets/wallpapers/dreamy-manga-girl.jpg` | Home wallpaper, unmodified 750×1000 file, CC BY-SA 3.0 (Sandra Höfer); see the README beside it before replacing or editing |

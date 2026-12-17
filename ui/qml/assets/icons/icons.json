@@ -1,0 +1,76 @@
+{
+  "icons": {
+    "settings": {
+      "background": ["#e8edf3", "#a6afbd"],
+      "layers": [
+        {"circle": [50, 51, 36], "fill": "#f6f8fb", "opacity": 0.55},
+        {"rect": [46, 15, 8, 15], "radius": 2.4, "repeat": 12, "fill": "#505c70"},
+        {"circle": [50, 50, 30], "fill": "#505c70"},
+        {"circle": [50, 50, 23], "fill": "#dce3ed"},
+        {"circle": [50, 50, 18], "fill": "#748197"},
+        {"rect": [48, 33, 4, 12], "radius": 2, "repeat": 6, "fill": "#e9eef5"},
+        {"circle": [50, 50, 8], "fill": "#e9eef5"},
+        {"circle": [50, 50, 3.5], "fill": "#505c70"}
+      ]
+    },
+    "notes": {
+      "background": ["#ffffff", "#f0f1f5"],
+      "layers": [
+        {"band": [0, 30], "fill": "#ffcf32"},
+        {"band": [30, 32], "fill": "#c28c15", "opacity": 0.18},
+        {"path": "M18 49 H82 M18 64 H82 M18 79 H65", "stroke": "#a7afbc", "width": 2.6},
+        {"path": "M18 25 H82", "stroke": "#fff5c2", "width": 1.2, "opacity": 0.65}
+      ]
+    },
+    "terminal": {
+      "background": ["#30394a", "#101723"],
+      "layers": [
+        {"rect": [13, 17, 74, 66], "radius": 9, "fill": "#0d1420", "stroke": "#708097", "width": 1.5},
+        {"path": "M14 30 H86", "stroke": "#374459", "width": 1.5},
+        {"circle": [22, 24, 2], "fill": "#ff887d"},
+        {"circle": [29, 24, 2], "fill": "#ffcd66"},
+        {"circle": [36, 24, 2], "fill": "#74d5a0"},
+        {"path": "M26 43 L39 54 L26 65", "stroke": "#f2f7ff", "width": 5.5},
+        {"path": "M47 65 H65", "stroke": "#83e6c0", "width": 5}
+      ]
+    },
+    "clock": {
+      "background": ["#2b3444", "#0b111c"],
+      "layers": [
+        {"circle": [50, 50, 39], "fill": "#d5dce7"},
+        {"circle": [50, 50, 37.5], "fill": "#fbfcff"},
+        {"rect": [48.8, 17, 2.4, 6], "radius": 1.2, "repeat": 12, "fill": "#6d7788"},
+        {"rect": [48.4, 16, 3.2, 8], "radius": 1.6, "repeat": 4, "fill": "#263247"},
+        {"rect": [47.8, 29, 4.4, 24], "radius": 2.2, "rotate": -60, "fill": "#172235"},
+        {"rect": [48.3, 20, 3.4, 33], "radius": 1.7, "rotate": 50, "fill": "#172235"},
+        {"rect": [49.2, 18, 1.6, 40], "radius": 0.8, "rotate": 200, "fill": "#ff7840"},
+        {"circle": [50, 50, 3], "fill": "#ff7840"},
+        {"circle": [50, 50, 1.2], "fill": "#ffffff"}
+      ]
+    },
+    "about": {
+      "background": ["#56b8ff", "#1764d9"],
+      "layers": [
+        {"circle": [50, 50, 34], "fill": "#ffffff", "opacity": 0.16},
+        {"circle": [50, 50, 32], "stroke": "#ffffff", "width": 2, "opacity": 0.65},
+        {"circle": [50, 33, 4.8]},
+        {"rect": [45.5, 44, 9, 27], "radius": 4.5}
+      ]
+    },
+    "calendar": {
+      "background": ["#ffffff", "#eef1f6"],
+      "layers": [
+        {"band": [0, 5], "fill": "#ff655e"}
+      ]
+    },
+    "weather": {
+      "background": ["#52baff", "#1466dd"],
+      "layers": [
+        {"circle": [35, 35, 16], "fill": "#ffcf40"},
+        {"circle": [35, 35, 12.5], "fill": "#ffe278"},
+        {"path": "M29 74 C19 74 17 59 27 55 C27 44 40 39 48 47 C55 33 78 39 78 54 C94 55 93 74 79 74 Z", "fill": "#d9ecff"},
+        {"path": "M28 69 C20 68 22 57 30 56 C29 46 42 43 49 51 C58 38 76 44 75 57 C88 56 91 69 79 69 Z", "fill": "#ffffff"}
+      ]
+    }
+  }
+}
