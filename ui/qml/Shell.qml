@@ -284,6 +284,7 @@ Rectangle {
         return item && item.previewItem ? renderedBounds(item.previewItem) : Qt.rect(width * 0.12, height * 0.13 + 38, width * 0.76, height * 0.76 - 38)
     }
     readonly property bool recentsActive: recentsOpen || recentsSpring.running || recentsSpring.value > 0.001
+    readonly property real recentsProgress: Math.max(0, Math.min(1, recentsSpring.value))
     function captureRecent(app) {
         const versions = Object.assign({}, recentCaptureVersions)
         const version = (versions[app] || 0) + 1
@@ -316,11 +317,11 @@ Rectangle {
         endGesture(); closeLauncher(); hideQuickActions()
         recentsOpen = true
         recentList.currentIndex = 0
-        recentList.positionViewAtIndex(0, ListView.Beginning)
+        recentList.positionViewAtIndex(0, ListView.Center)
         recentsSpring.go(1, null, 0.38, 1)
         root.forceActiveFocus()
         Qt.callLater(function() {
-            recentList.positionViewAtIndex(0, ListView.Beginning)
+            recentList.positionViewAtIndex(0, ListView.Center)
             if (taskTransitionActive && !systemNavigationHeld) taskMove(taskCardBounds(taskTransitionApp))
         })
     }
@@ -336,9 +337,10 @@ Rectangle {
     }
     function resumeRecent(app) {
         systemNavigationHeld = false
+        const continuing = taskTransitionActive && taskTransitionApp === app
         const pose = taskCardBounds(app)
         openPage(app)
-        taskTransitionApp = app; taskPose(pose); taskTransitionActive = true
+        if (!continuing) { taskTransitionApp = app; taskPose(pose); taskTransitionActive = true }
         taskMove(Qt.rect(0, 0, width, height))
         recentsOpen = false; recentsSpring.go(0, null, 0.38, 1)
     }
@@ -346,6 +348,22 @@ Rectangle {
         recentApps = recentApps.filter(a => a !== app)
         const versions = Object.assign({}, recentCaptureVersions)
         versions[app] = (versions[app] || 0) + 1; recentCaptureVersions = versions
+        quitApp(app)
+    }
+    function quitApp(app) {
+        const m = motionFor(app)
+        if (!m || appPages.indexOf(app) < 0) return
+        if (page === app) {
+            // The dismissed thumbnail already flew away; do not resurrect an
+            // icon-return animation for an app that has just been terminated.
+            m.fromIcon = false
+            page = "home"
+        }
+        if (taskTransitionApp === app) { taskTransitionActive = false; taskTransitionApp = "" }
+        m.travelStop(); m.progress = 0
+        m.host.contentLoaded = false
+        const shots = Object.assign({}, recentShots); delete shots[app]; recentShots = shots
+        const handles = Object.assign({}, recentShotHandles); delete handles[app]; recentShotHandles = handles
     }
     Spring { id: recentsSpring; precision: 0.001 }
     Spring { id: deckShift; precision: 0.05 }
@@ -425,6 +443,7 @@ Rectangle {
         if (name === "quick") previousPage = page
         homeOrigin = Qt.point(width / 2, height / 2)
         if (appPages.indexOf(name) >= 0) {
+            motionFor(name).host.contentLoaded = true
             const m = motionFor(name)
             const continuing = m.fromIcon && m.active && (m.running || m.morph > 0.004)
             const r = Object.assign({}, widgetReturn)
@@ -507,7 +526,23 @@ Rectangle {
         else if (gesture === "dismiss") ccSpring.jump(1 - gestureReveal)
     }
     onGestureChanged: ccSettle()
-    function goHome() { if (!locked) { closeRecents(); lastFlickSpeed = 0; endGesture(); closeLauncher(); navigate("home") } }
+    function goHome(releaseSpeed) {
+        if (locked) return
+        if (recentsActive) {
+            systemNavigationHeld = false
+            if (appPages.indexOf(page) >= 0) {
+                const pose = taskTransitionActive && taskTransitionApp === page ? taskTransitionRect : taskCardBounds(page)
+                const velocity = taskTransitionActive && taskTransitionApp === page
+                    ? { x: taskX.velocity, y: taskY.velocity, width: taskW.velocity, height: taskH.velocity } : null
+                const m = motionFor(page)
+                aimReturn(m, page)
+                m.adoptTaskPose(pose, velocity)
+            }
+            taskTransitionActive = false
+            recentsOpen = false; recentsSpring.go(0, null, 0.38, 1)
+        } else closeRecents()
+        lastFlickSpeed = Math.max(0, releaseSpeed || 0); endGesture(); closeLauncher(); navigate("home")
+    }
     function goBack() {
         if (locked) return
         if (recentsActive) { closeRecents(); return }
@@ -774,7 +809,8 @@ Rectangle {
         const m = motionFor(name)
         return m && m.fromIcon && m.active ? Math.max(0, Math.min(1, m.closeProgress)) : 0
     }))
-    readonly property real homeZoom: unlockPeek > homeMotion.progress ? unlockZoom - (unlockZoom - 1) * unlockPeek
+    readonly property real homeZoom: recentsActive ? 1 + (diveZoom - 1) * Math.max(recentsProgress * 0.5, page === "home" ? sessionDepth : 0)
+                                    : unlockPeek > homeMotion.progress ? unlockZoom - (unlockZoom - 1) * unlockPeek
                                     : gesture === "" && page === "home" ? homeMotion.zoom
                                     : sessionDepth > 0 && gesture === "" ? 1 + (diveZoom - 1) * sessionDepth : homeMotion.zoom
     // Depth magnitude in 0..|1 - diveZoom| whether Home zooms in (unlock) or
@@ -959,6 +995,17 @@ Rectangle {
             radiusSpring.jump(session.radius)
         }
         function fullGeometry() { centerXSpring.jump(root.width / 2); centerYSpring.jump(root.height / 2); widthSpring.jump(root.width); heightSpring.jump(root.height); radiusSpring.jump(0) }
+        function adoptTaskPose(rect, velocity) {
+            travelStop()
+            fromIcon = true; roundingOpening = false; closeBaked = true
+            zoomSpring.jump(1); offsetSpring.jump(0); shiftSpring.jump(0)
+            centerXSpring.jump(rect.x + rect.width / 2); centerYSpring.jump(rect.y + rect.height / 2)
+            widthSpring.jump(rect.width); heightSpring.jump(rect.height)
+            morphSpring.jump(0.5); morphPosSpring.jump(0.5)
+            radiusSpring.jump(28 * Math.max(0, Math.min(1, (root.width - rect.width) / (root.width * 0.24))))
+            kick = velocity ? { centerX: velocity.x + velocity.width / 2, centerY: velocity.y + velocity.height / 2,
+                                width: velocity.width, height: velocity.height } : {}
+        }
         function geometryVelocity() { return { x: centerXSpring.velocity, y: centerYSpring.velocity, width: widthSpring.velocity, height: heightSpring.velocity } }
         // Gesture transforms are folded into shell-space channels on release.
         // X/Y retain independent momentum; reversal never changes their basis.
@@ -1341,14 +1388,16 @@ Rectangle {
         readonly property real fill: taskTransition ? 1 : revealProgress * revealProgress * (3 - 2 * revealProgress)
         readonly property alias motion: cardMotion
         readonly property real faceOpacity: cardMotion.fromIcon ? 1 - fill : 0
-        default property alias content: inner.data
-        readonly property alias contentSurface: inner
+        property bool contentLoaded: true
+        default property Component content
+        readonly property Item contentSurface: inner.item
         readonly property bool taskTransition: root.taskTransitionActive && root.taskTransitionApp === card.name
         readonly property rect pose: taskTransition ? root.taskTransitionRect : cardMotion.cardRect
         x: pose.x; y: pose.y; width: pose.width; height: pose.height
         // Keep the closing icon/card above Home (and its search pill) while it
         // flies back into its slot, and above the fading launcher when opened from Search/App Library.
-        z: taskTransition ? 4.6 : cardMotion.selected ? 2.65 : (cardMotion.fromIcon && cardMotion.active ? 1.4 : 0.5)
+        z: taskTransition || (root.recentsActive && root.page === "home" && cardMotion.fromIcon && cardMotion.active) ? 4.6
+                          : cardMotion.selected ? 2.65 : (cardMotion.fromIcon && cardMotion.active ? 1.4 : 0.5)
         color: "transparent"
         radius: taskTransition ? 28 * Math.max(0, Math.min(1, (root.width - width) / (root.width * 0.24))) : cardMotion.cardRadius
         clip: true
@@ -1358,7 +1407,7 @@ Rectangle {
             saturation: 0.25 * root.controlCenterBlur
             brightness: -0.04 * root.controlCenterBlur
         }
-        visible: cardMotion.active
+        visible: cardMotion.active && (!root.recentsOpen || taskTransition)
         enabled: cardMotion.selected && !root.recentsActive
         opacity: taskTransition ? 1 : cardMotion.cardOpacity
         transform: taskTransition ? [] : cardMotion.transforms
@@ -1422,7 +1471,7 @@ Rectangle {
                     GradientStop { position: 1; color: AppStyle.weatherBottom(weatherView.cond) }
                 }
             }
-        Item {
+        Loader {
             id: inner
             objectName: card.name + "Content"
             width: root.width; height: root.height
@@ -1433,6 +1482,8 @@ Rectangle {
             x: (card.width - root.width * scale) / 2
             y: (card.height - root.height * scale) / 2
             opacity: card.fill
+            active: card.contentLoaded
+            sourceComponent: card.content
         }
         ShaderEffectSource {
             id: widgetFace
@@ -2229,15 +2280,15 @@ Rectangle {
         // Search/App Library own touch input for their entire lifetime,
         // including dismissal; the receding Home is visual only.
         enabled: homeMotion.selected && root.launcherMode === "" && !root.recentsActive
-        opacity: Math.max(root.homeOpacity, root.recentsActive ? Math.min(1, recentsSpring.value) : 0)
+        opacity: root.recentsActive || (root.page === "home" && root.sessionDepth > 0) ? 1 : root.homeOpacity
         transform: homeMotion.transforms
         PageMotion { id: homeMotion; objectName: "homeMotion"; name: "home"; host: homePage; effectiveZoom: root.homeZoom; zoomOrigin: root.homeOrigin }
         // Full screen so the control-center blur layer covers all of home.
         anchors.fill: parent
         // While paging, neither page may show outside the screen.
         clip: pagerSpring.value < 0.999
-        layer.enabled: root.blurWarm
-        layer.effect: BackdropBlur {}
+        layer.enabled: root.blurWarm || root.recentsActive
+        layer.effect: BackdropBlur { blur: Math.max(root.quickBlur, root.recentsProgress * 0.65) }
         Arrival { id: homeDockIn; item: homeDock; page: "home"; pinned: root.dockReturning }
         // Today View darkens the wallpaper as it slides in.
         Rectangle { anchors.fill: parent; color: "#000000"; opacity: 0.35 * (1 - pagerSpring.value) }
@@ -3007,6 +3058,7 @@ Rectangle {
         id: settingsSurface
         objectName: "settingsPage"
         name: "settings"
+        Component { Item {
         ScrollView {
             id: settingsPage
             x: 24; y: 92; width: parent.width - 48; height: 572
@@ -3048,10 +3100,12 @@ Rectangle {
         }
     }
 
+        } }
     AppCard {
         id: aboutSurface
         objectName: "aboutPage"
         name: "about"
+        Component { Item {
         ScrollView {
             id: aboutPage
             x: 24; y: 92; width: parent.width - 48; height: 572
@@ -3078,10 +3132,12 @@ Rectangle {
         }
     }
 
+        } }
     AppCard {
         id: notesSurface
         objectName: "notesPage"
         name: "notes"
+        Component { Item {
         Column {
             id: notesPage
             x: 24; y: 92; width: parent.width - 48; spacing: 20
@@ -3103,16 +3159,18 @@ Rectangle {
         }
     }
 
+        } }
     AppCard {
         id: clockSurface
         objectName: "clockPage"
         name: "clock"; surfaceColor: "#000000"
+        Component {
         ClockView {
-            id: clockView
             objectName: "clockView"
             anchors.fill: parent
             now: root.now; typeface: root.typeface; reducedMotion: root.reducedMotion
             onTimerFinished: label => root.postBanner("clock", "Timer", label)
+        }
         }
     }
 
@@ -3120,13 +3178,14 @@ Rectangle {
         id: calendarSurface
         objectName: "calendarPage"
         name: "calendar"; surfaceColor: "#ffffff"
+        Component {
         CalendarView {
-            id: calendarView
             objectName: "calendarView"
             anchors.fill: parent
             now: root.now; typeface: root.typeface; reducedMotion: root.reducedMotion
             events: root.calendarEvents
             onEventsEdited: e => root.calendarEvents = e
+        }
         }
     }
 
@@ -3134,11 +3193,12 @@ Rectangle {
         id: weatherSurface
         objectName: "weatherPage"
         name: "weather"; surfaceColor: "#2f7fe0"
+        Component {
         WeatherView {
-            id: weatherView
             objectName: "weatherView"
             anchors.fill: parent
             now: root.now; typeface: root.typeface
+        }
         }
     }
 
@@ -3146,6 +3206,8 @@ Rectangle {
         id: terminalSurface
         objectName: "terminalPage"
         name: "terminal"; surfaceColor: "#1d1d20"
+        Component { Item {
+        property alias terminalLoader: terminalLoader
         Copy {
             y: 32; width: root.width; height: 44
             text: "Terminal"; color: "#ffffff"; font.pixelSize: 15; font.weight: Font.Bold
@@ -3186,6 +3248,13 @@ Rectangle {
 
         }
     }
+        } }
+    ClockView { id: clockWidgetModel; visible: false; now: root.now; reducedMotion: true }
+    WeatherView { id: weatherWidgetModel; visible: false; now: root.now }
+    readonly property Item clockView: clockSurface.contentSurface || clockWidgetModel
+    readonly property Item calendarView: calendarSurface.contentSurface
+    readonly property Item weatherView: weatherSurface.contentSurface || weatherWidgetModel
+    readonly property Item terminalLoader: terminalSurface.contentSurface ? terminalSurface.contentSurface.terminalLoader : null
     function startTerminal() {
         if (page !== "terminal" || !allowTerminal) return
         terminalLoader.active = true
@@ -3278,20 +3347,8 @@ Rectangle {
         anchors.fill: parent
         z: 4.5
         visible: root.recentsActive
-        opacity: Math.max(0, Math.min(1, recentsSpring.value))
-        ShaderEffectSource {
-            objectName: "recentsWallpaperBackdrop"
-            anchors.fill: parent; sourceItem: homeWallpaper; live: true
-            layer.enabled: true
-            layer.effect: BackdropBlur { blur: 0.65 }
-        }
-        ShaderEffectSource {
-            objectName: "recentsHomeBackdrop"
-            anchors.fill: parent; sourceItem: homePage; live: true
-            layer.enabled: true
-            layer.effect: BackdropBlur { blur: 0.65 }
-        }
-        Rectangle { anchors.fill: parent; color: "#000000"; opacity: 0.22 }
+        opacity: 1
+        Rectangle { anchors.fill: parent; color: "#000000"; opacity: 0.22 * root.recentsProgress }
         MouseArea { anchors.fill: parent; onClicked: root.closeRecents(); onWheel: function(event) { event.accepted = true } }
         Text {
             anchors.centerIn: parent; visible: root.recentApps.length === 0
@@ -3300,42 +3357,46 @@ Rectangle {
         ListView {
             id: recentList
             objectName: "recentAppsList"
-            x: 0; y: parent.height * 0.1; width: parent.width; height: root.width * 0.76 * root.height / root.width + 38
+            x: 0; y: parent.height * 0.13
+            width: parent.width; height: root.height * 0.68 + 34
             orientation: ListView.Horizontal
-            spacing: -54
-            leftMargin: (width - root.width * 0.76) / 2
+            layoutDirection: Qt.RightToLeft
+            spacing: -root.width * 0.49
+            leftMargin: (width - root.width * 0.72) / 2
             rightMargin: leftMargin
             snapMode: ListView.SnapOneItem
             boundsBehavior: Flickable.DragOverBounds
             preferredHighlightBegin: leftMargin
-            preferredHighlightEnd: leftMargin + root.width * 0.76
+            preferredHighlightEnd: leftMargin + root.width * 0.72
             highlightRangeMode: ListView.StrictlyEnforceRange
             highlightMoveDuration: 180
             model: root.recentApps
-            clip: true
+            clip: false // Dismissed cards must fly beyond the deck, not vanish at its edge.
             transform: Translate { x: deckShift.value }
             delegate: Item {
                 id: task
                 required property string modelData
                 required property int index
                 objectName: "recentTask_" + modelData
-                width: root.width * 0.76; height: recentList.height
+                width: root.width * 0.72; height: recentList.height
                 readonly property alias previewItem: preview
                 readonly property real distanceFromCenter: Math.abs(x - recentList.contentX + width / 2 - recentList.width / 2)
-                z: 1000 - distanceFromCenter
-                scale: (1 - Math.min(0.06, distanceFromCenter / root.width * 0.06)) * (0.94 + 0.06 * recentsSpring.value)
+                z: index === recentList.currentIndex ? 1000 : 900 - Math.abs(index - recentList.currentIndex)
+                scale: 1 - Math.min(0.08, distanceFromCenter / root.width * 0.12)
                 transformOrigin: Item.Center
+                opacity: root.recentsProgress
                 Row {
-                    x: 12; spacing: 8
-                    AppIcon { app: task.modelData; size: 26 }
-                    Text { text: task.modelData.charAt(0).toUpperCase() + task.modelData.slice(1); color: "white"; font.family: root.typeface; font.pixelSize: 14; font.weight: Font.DemiBold; anchors.verticalCenter: parent.verticalCenter }
+                    x: 12; spacing: 7
+                    AppIcon { app: task.modelData; size: 24 }
+                    Text { text: task.modelData.charAt(0).toUpperCase() + task.modelData.slice(1); color: "white"; font.family: root.typeface; font.pixelSize: 13; font.weight: Font.DemiBold; anchors.verticalCenter: parent.verticalCenter }
                 }
                 Rectangle {
                     id: preview
                     objectName: "recentPreview_" + task.modelData
-                    y: 38 + taskLift.value; width: parent.width; height: Math.min(parent.height - 38, width * root.height / root.width)
-                    radius: 28; color: "#172231"; clip: true
-                    opacity: root.taskTransitionActive && root.taskTransitionApp === task.modelData ? 0 : Math.max(0.2, 1 - Math.abs(taskLift.value) / height)
+                    y: 34 + taskLift.value; width: parent.width; height: parent.height - 34
+                    radius: 28; color: root.motionFor(task.modelData).host.surfaceColor; clip: true
+                    opacity: (root.taskTransitionActive && root.taskTransitionApp === task.modelData)
+                             || (root.page === "home" && root.motionFor(task.modelData).fromIcon && root.motionFor(task.modelData).active) ? 0 : 1
                     property bool removing: false
                     Spring { id: taskLift; precision: 0.05; onRested: if (preview.removing) root.removeRecent(task.modelData) }
                     Image {
@@ -3354,17 +3415,22 @@ Rectangle {
                     TapHandler { onTapped: root.resumeRecent(task.modelData) }
                     DragHandler {
                         id: taskDrag
+                        property var releaseSamples: []
                         target: null; xAxis.enabled: false; yAxis.enabled: true
                         grabPermissions: PointerHandler.CanTakeOverFromAnything
                         onActiveChanged: {
-                            if (active) { taskLift.stop(); return }
-                            if (taskLift.value < -80) {
+                            if (active) { releaseSamples = []; taskLift.stop(); return }
+                            const velocity = root.releaseVelocity(releaseSamples)
+                            if (taskLift.value < -80 || (taskLift.value < -25 && velocity < -650)) {
                                 preview.removing = true
-                                taskLift.go(-root.height, -900, 0.32, 1)
+                                taskLift.go(-root.height, Math.min(-300, velocity), 0.32, 1)
                             }
-                            else taskLift.go(0, null, 0.3, 1)
+                            else taskLift.go(0, velocity, 0.3, 1)
                         }
-                        onTranslationChanged: if (active) taskLift.jump(Math.min(0, translation.y))
+                        onTranslationChanged: if (active) {
+                            taskLift.jump(Math.min(0, translation.y))
+                            releaseSamples = releaseSamples.concat([{ t: Date.now(), d: taskLift.value }]).slice(-8)
+                        }
                     }
                 }
             }
@@ -3376,6 +3442,7 @@ Rectangle {
             Accessible.onPressAction: root.goHome()
             function clicked() { root.goHome() }
             TapHandler { onTapped: root.goHome() }
+            EdgeSwipe { anchors.fill: parent; kind: "home"; sign: -1 }
             Rectangle { anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; anchors.bottomMargin: 10; width: 96; height: 4; radius: 2; color: "white" }
         }
     }
@@ -3395,7 +3462,7 @@ Rectangle {
             target: null
             xAxis.enabled: edge.horizontal
             yAxis.enabled: !edge.horizontal
-            enabled: root.gestureAllowed(edge.kind) || (edge.kind === "home" && root.page === "home" && !root.recentsActive && root.launcherMode === "" && !root.homeEditing) || active
+            enabled: root.gestureAllowed(edge.kind) || (edge.kind === "home" && root.recentsOpen) || (edge.kind === "home" && root.page === "home" && !root.recentsActive && root.launcherMode === "" && !root.homeEditing) || active
             onActiveChanged: {
                 if (active) {
                     edge.samples = []
@@ -3408,6 +3475,19 @@ Rectangle {
                     edge.lastMotionSpeed = 0
                     holdForRecents.stop()
                     edge.holdAnchor = Qt.point(-10000, -10000)
+                    edge.startedInRecents = edge.kind === "home" && root.recentsOpen
+                    if (edge.startedInRecents) {
+                        edge.contactDistance = 0
+                        root.systemNavigationHeld = true
+                        if (root.appPages.indexOf(root.page) >= 0) {
+                            edge.recentsPose = root.taskTransitionActive && root.taskTransitionApp === root.page
+                                ? root.taskTransitionRect : root.taskCardBounds(root.page)
+                            root.taskTransitionApp = root.page
+                            if (!root.taskTransitionActive) root.taskPose(edge.recentsPose)
+                            root.taskTransitionActive = true
+                        }
+                        return
+                    }
                     edge.startedOnHome = edge.kind === "home" && root.page === "home"
                     if (edge.startedOnHome) { edge.homeTravel = 0; return }
                     if (edge.kind === "back" && root.gestureAllowed("back")) {
@@ -3415,6 +3495,19 @@ Rectangle {
                         root.gestureY = root.mapFromItem(null, centroid.scenePressPosition).y
                     }
                     root.beginGesture(edge.kind); return
+                }
+                if (edge.startedInRecents) {
+                    root.systemNavigationHeld = false
+                    const v = root.releaseVelocity(edge.samples)
+                    const vx = root.releaseVelocity(edge.samples, "x")
+                    if (v > -250 && (edge.contactDistance + v * 0.2 > edge.commitDistance || (edge.contactDistance > 24 && v > 500)))
+                        root.goHome(Math.hypot(v, vx))
+                    else {
+                        recentsSpring.go(1, -v / 340, 0.38, 1)
+                        if (root.taskTransitionActive) root.taskMove(root.taskCardBounds(root.taskTransitionApp))
+                    }
+                    edge.startedInRecents = false
+                    return
                 }
                 if (edge.peekContact) {
                     holdForRecents.stop()
@@ -3458,10 +3551,24 @@ Rectangle {
                 else root.cancelGesture(v)
             }
             onCentroidChanged: {
-                if (!active || (!edge.peekContact && !edge.startedOnHome && root.gesture !== edge.kind)) return
+                if (!active || (!edge.startedInRecents && !edge.peekContact && !edge.startedOnHome && root.gesture !== edge.kind)) return
                 const now = root.mapFromItem(null, centroid.scenePosition)
                 const start = root.mapFromItem(null, centroid.scenePressPosition)
                 const raw = (edge.horizontal ? now.x - start.x : now.y - start.y) * edge.sign
+                if (edge.startedInRecents) {
+                    edge.contactDistance = Math.max(0, raw)
+                    const dx = now.x - start.x
+                    edge.samples = edge.samples.concat([{t: Date.now(), d: raw, x: dx}]).slice(-8)
+                    recentsSpring.jump(Math.max(0, 1 - edge.contactDistance / 340))
+                    if (root.taskTransitionActive) {
+                        const p = edge.recentsPose
+                        const scale = root.homeCardZoom(edge.contactDistance)
+                        root.taskMove(Qt.rect(p.x + (p.width - p.width * scale) / 2 + dx,
+                                              p.y + (p.height - p.height * scale) / 2 - edge.contactDistance,
+                                              p.width * scale, p.height * scale))
+                    }
+                    return
+                }
                 if (edge.peekContact) {
                     edge.contactDistance = Math.max(0, raw)
                     const dx = now.x - start.x
@@ -3490,6 +3597,8 @@ Rectangle {
         }
         property bool pauseArmed: false
         property bool startedOnHome: false
+        property bool startedInRecents: false
+        property rect recentsPose: Qt.rect(0, 0, 0, 0)
         property real homeTravel: 0
         property bool peekContact: false
         property real peekDistance: 0

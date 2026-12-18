@@ -1,5 +1,15 @@
 # Machine handoff — 2026-12-18
 
+## Latest Windows UI handoff
+
+- Switcher uses centered overlapping cards with older apps on the left. Focused app returns solid to its Home icon; other cards fade independently.
+- Sharpie supports pause/resume preserving velocity and per-operation frame timing.
+- Completed card dismissal destroys app content and releases captures; reopening starts fresh. Home navigation retains content; Notes and calendar data remain shell-owned.
+- Latest Windows source build succeeded; full software-rendered QML suite: 142 passed, zero failures. Native GPU captures inspected for Settings/Clock switcher and icon return; full GPU suite previously showed seven failures and is not certified clean.
+- Terminal Loader destruction calls ShellProcess cleanup, but descendant-process termination remains unverified on Linux. Verify this before claiming every app background process quits.
+- User will continue on another Linux machine. No WSL installation or VM boot happened on this Windows host. See `docs/vm-readiness-windows.md` and the app-quit/VM readiness plan.
+- Refresh the guest UI from these sources; prior guest snapshots do not include this work.
+
 All work is combined on `main`: current UI work, Sharpie engine and animation
 tests, plus Buildroot source preparation, bounded builds and VM probes.
 

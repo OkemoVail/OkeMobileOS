@@ -12,11 +12,13 @@ Item {
     property real precision: 0.001
     property bool reducedMotion: false
     property bool running: false
+    property bool paused: false
     property int generation: 0
     signal rested()
-    onReducedMotionChanged: if (reducedMotion && running) { jump(target); rested() }
+    onReducedMotionChanged: if (reducedMotion && (running || paused)) { jump(target); rested() }
     function go(to, initialVelocity, newResponse, newDamping) {
         const operation = ++generation
+        paused = false
         if (newResponse !== undefined) response = newResponse
         if (newDamping !== undefined) damping = newDamping
         if (initialVelocity !== undefined && initialVelocity !== null) velocity = initialVelocity
@@ -29,6 +31,7 @@ Item {
     }
     function jump(to) {
         const operation = ++generation
+        paused = false
         Sharpie.unsubscribe(motion)
         velocity = 0
         if (generation !== operation) return
@@ -39,9 +42,21 @@ Item {
     }
     function stop() {
         const operation = ++generation
+        paused = false
         Sharpie.unsubscribe(motion)
         velocity = 0
         if (generation === operation) running = false
+    }
+    function pause() {
+        if (!running) return
+        ++generation
+        Sharpie.unsubscribe(motion)
+        paused = true
+        running = false
+    }
+    function resume() {
+        if (!paused) return
+        go(target)
     }
     function advance(seconds) {
         if (!running || !Number.isFinite(seconds) || seconds <= 0) return

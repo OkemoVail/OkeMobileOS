@@ -23,6 +23,35 @@ TestCase {
         m.stop(); compare(Sharpie.activeCount, 0)
         m.destroy(); wait(0)
     }
+    function test_pauseResumePreservesMomentum() {
+        const m = scalar.createObject(this)
+        m.go(1, 2, 0.4, 1); Sharpie.tick(0.04)
+        const x = m.value, v = m.velocity
+        m.pause()
+        compare(m.value, x); compare(m.velocity, v); compare(Sharpie.activeCount, 0)
+        Sharpie.tick(0.5); compare(m.value, x)
+        m.resume()
+        compare(m.value, x); compare(m.velocity, v); verify(m.running)
+        Sharpie.tick(0.02); verify(m.value > x)
+        m.destroy(); wait(0)
+    }
+    function test_retargetPausedAnimationKeepsPose() {
+        const m = scalar.createObject(this)
+        m.go(1, 2, 0.4, 1); Sharpie.tick(0.04)
+        const x = m.value, v = m.velocity
+        m.pause(); m.go(-1)
+        compare(m.value, x); compare(m.velocity, v); compare(m.target, -1)
+        verify(m.running); verify(!m.paused)
+        m.destroy(); wait(0)
+    }
+    function test_newMotionDoesNotInheritIdleFrameTime() {
+        const m = scalar.createObject(this)
+        m.go(1, 0, 0.4, 1)
+        Sharpie.frame(2)
+        verify(m.value < 0.1, "New spring must not consume the preceding idle interval")
+        verify(m.running)
+        m.destroy(); wait(0)
+    }
     function test_sharedElapsedAndDestruction() {
         const a = scalar.createObject(this), b = scalar.createObject(this)
         a.go(1, 0, 0.4, 1); b.go(1, 0, 0.4, 1)
