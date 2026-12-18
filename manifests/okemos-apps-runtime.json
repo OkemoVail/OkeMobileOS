@@ -1,0 +1,62 @@
+{
+  "status": "two-Qt-window-rendering-passed-secure-lock-blocked",
+  "image_manifest": "manifests/okemos-apps-build.json",
+  "apps": {
+    "result": "build/okemos-vm/qt-apps-l0z2yrai/result.json",
+    "pixels": "build/okemos-vm/qt-apps-l0z2yrai/pixel-evidence.json",
+    "visual_review": "Notes and Home visible side by side; prototype notes explicitly in-memory only",
+    "warnings": [
+      "C locale not UTF8",
+      "Qt fallback font directory absent; bundled font visibly renders",
+      "Software effects parity not certified"
+    ]
+  },
+  "lock": {
+    "result": "build/okemos-vm/lock-vt-uvc7d7z5/result.json",
+    "pixels": "build/okemos-vm/lock-vt-uvc7d7z5/pixel-evidence.json",
+    "protocol_ready": true,
+    "bad_password_rejection_verified": false,
+    "correct_password_unlock": false,
+    "abandon_log": true,
+    "fail_closed_acceptance": false,
+    "blocker": "Both password attempts return PAM_AUTHINFO_UNAVAIL. Built target unix_chkpwd is0755; actual guest stat applet absent. No permissions changed. Abandon screenshot remains102030 rather than expectedred."
+  },
+  "not_accepted": [
+    "Practical browser/file manager",
+    "persistent application notes/terminal interactions",
+    "secure lock",
+    "emergency recovery",
+    "updates/rollback",
+    "full OS"
+  ],
+  "legal_info_result": {
+    "status": "passed",
+    "action": "legal-info",
+    "command": [
+      "make",
+      "-C",
+      "/home/okemo/.local/share/opencode/worktree/005e75/working-os-foundation/sources/buildroot-2026.11/tree",
+      "O=/home/okemo/.local/share/opencode/worktree/005e75/working-os-foundation/build/okemos-x86_64",
+      "BR2_JLEVEL=4",
+      "BR2_DL_DIR=/home/okemo/.local/share/opencode/worktree/005e75/working-os-foundation/build/okemos-downloads/packages",
+      "BR2_WGET=/usr/bin/python3 -m okemos_build.downloads",
+      "BR2_GIT=/usr/bin/python3 -m okemos_build.downloads --unsupported-backend",
+      "BR2_SVN=/usr/bin/python3 -m okemos_build.downloads --unsupported-backend",
+      "BR2_CVS=/usr/bin/python3 -m okemos_build.downloads --unsupported-backend",
+      "BR2_BZR=/usr/bin/python3 -m okemos_build.downloads --unsupported-backend",
+      "BR2_HG=/usr/bin/python3 -m okemos_build.downloads --unsupported-backend",
+      "BR2_CURL=/usr/bin/python3 -m okemos_build.downloads --unsupported-backend",
+      "BR2_SCP=/usr/bin/python3 -m okemos_build.downloads --unsupported-backend",
+      "BR2_SFTP=/usr/bin/python3 -m okemos_build.downloads --unsupported-backend",
+      "BR2_EXTERNAL=/home/okemo/.local/share/opencode/worktree/005e75/working-os-foundation/configs/buildroot",
+      "-j4",
+      "legal-info"
+    ],
+    "started_at": "2026-12-18T08:05:32.810192+00:00",
+    "finished_at": "2026-12-18T08:05:55.131050+00:00",
+    "returncode": 0,
+    "timed_out": false,
+    "stop_reason": null,
+    "log_path": "/home/okemo/.local/share/opencode/worktree/005e75/working-os-foundation/build/okemos-x86_64/legal-info.log"
+  }
+}

@@ -1,0 +1,13 @@
+[Unit]
+Description=Prepare unprivileged persistent home
+Requires=data.mount
+After=data.mount
+Before=serial-getty@ttyS0.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/systemd-tmpfiles --create /usr/lib/tmpfiles.d/okemos-data.conf
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

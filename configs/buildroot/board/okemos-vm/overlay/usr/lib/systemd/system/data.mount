@@ -1,0 +1,11 @@
+[Unit]
+Description=okemOS persistent VM data
+
+[Mount]
+What=/dev/vdb
+Where=/data
+Type=ext2
+Options=rw,nosuid,nodev
+
+[Install]
+WantedBy=multi-user.target

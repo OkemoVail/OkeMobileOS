@@ -1,0 +1,197 @@
+{
+  "status": "current-working-files-readonly-snapshot",
+  "source": "/home/okemo/Desktop/Projects/okemOS",
+  "snapshot": "artifacts/okemos-ui-input/snapshot",
+  "files": [
+    {
+      "path": "scripts/generate-icons.py",
+      "bytes": 9825,
+      "sha256": "c827272dc3ea8d4b320c264044b1e81e529edeb9b440cf1deddf947228bd3dba"
+    },
+    {
+      "path": "ui/CMakeLists.txt",
+      "bytes": 2708,
+      "sha256": "640b15e3545540230614ace240b278d9f691a760a7c2da5bdd5addfcaff3e222"
+    },
+    {
+      "path": "ui/main.cpp",
+      "bytes": 8511,
+      "sha256": "dfe8f79f16baae034354a6e340f1fc1d0a6030c82d5904ac9b9174c4b6953642"
+    },
+    {
+      "path": "ui/qml/AppStyle.js",
+      "bytes": 400,
+      "sha256": "16a189fe5f700cb88d903106292fcea543384c6e1ef3587d86bc0ac2becba7f5"
+    },
+    {
+      "path": "ui/qml/BasicTerminal.qml",
+      "bytes": 3769,
+      "sha256": "c7a7a2e057186a230fcc5eaf8e326b2f6e40f8dae329c95760134a28c3c05e32"
+    },
+    {
+      "path": "ui/qml/CalendarView.qml",
+      "bytes": 8274,
+      "sha256": "3e8dca196c794de4e8fd4dbae19ff52014758e8eddd149452307e08d7d37bd97"
+    },
+    {
+      "path": "ui/qml/ClockView.qml",
+      "bytes": 14313,
+      "sha256": "16fe73846f1e5721d022ad29c3bc04f520f8babe8b5c6b4d944966f804d3b741"
+    },
+    {
+      "path": "ui/qml/HomeWidget.qml",
+      "bytes": 11355,
+      "sha256": "003ed1a901efafed49214535e4a9b619ef444aa3e3c3a321b888f145f09c09fa"
+    },
+    {
+      "path": "ui/qml/IconSurface.qml",
+      "bytes": 1971,
+      "sha256": "9977d8b4ec56e07570308a1c6bf6169c0b6c3815b32eb34abe27c99577f03210"
+    },
+    {
+      "path": "ui/qml/Main.qml",
+      "bytes": 994,
+      "sha256": "7bdfcd959747ae44fb2d4027ddcfe0752cf5315f41bc9d888e22a9c390b838d3"
+    },
+    {
+      "path": "ui/qml/Shell.qml",
+      "bytes": 224699,
+      "sha256": "13f8470f3cff4bd28b363dc95f4410e83d4dfae0b2337965ded173f3cbf881d2"
+    },
+    {
+      "path": "ui/qml/SignalIcon.qml",
+      "bytes": 26484,
+      "sha256": "760cf33eea1189c2b7bf979e3213a18a1ae5eaee17f9d6dbc1e1af23adf3519b"
+    },
+    {
+      "path": "ui/qml/TerminalView.qml",
+      "bytes": 1227,
+      "sha256": "b320579ab3636384ac2f372404e2cdb3c1d7b04c280202dc1ed0eab9add2f37b"
+    },
+    {
+      "path": "ui/qml/WeatherGlyph.qml",
+      "bytes": 1051,
+      "sha256": "7aea6e369ae4c39f07df6366303e1ffc06a2f7e3e03e88c5bbd7a05371179115"
+    },
+    {
+      "path": "ui/qml/WeatherView.qml",
+      "bytes": 5962,
+      "sha256": "752acaf103ef5cf3d7ac19f0c66a8382e4fbb022bca99bd74691542421d980c9"
+    },
+    {
+      "path": "ui/qml/assets/fonts/BarlowCondensed-ExtraLight.ttf",
+      "bytes": 101172,
+      "sha256": "19e3c4a81dc7fcee8c38ab6be3819fcc45d3f3822f011ac7b4bd550e6502b80f"
+    },
+    {
+      "path": "ui/qml/assets/fonts/OFL.txt",
+      "bytes": 4377,
+      "sha256": "186d750eb496a4c17a76385f82be6aea2ac1cf2de074a811d63786cf374ea73f"
+    },
+    {
+      "path": "ui/qml/assets/fonts/README.md",
+      "bytes": 407,
+      "sha256": "cdec3599faec4f1cc9e15bd042c27955128e8a1c17580a94cd092e05a97c8ec3"
+    },
+    {
+      "path": "ui/qml/assets/fonts/Satoshi-FFL.txt",
+      "bytes": 12734,
+      "sha256": "145e7fe2429a3336ba215c070ef722000e01348a3e1baaa127e871bb5012f554"
+    },
+    {
+      "path": "ui/qml/assets/fonts/Satoshi-Variable.ttf",
+      "bytes": 127420,
+      "sha256": "02ad131926aa46d282b6af73ad2bcaecb0ec6ef3b830a2f08dcabef44f1140ff"
+    },
+    {
+      "path": "ui/qml/assets/icons/README.md",
+      "bytes": 1840,
+      "sha256": "16f22bdc7616e8be712563132d0023b7b9b0e66aacd9fc423bb54293b6951272"
+    },
+    {
+      "path": "ui/qml/assets/icons/about.svg",
+      "bytes": 1262,
+      "sha256": "c396d77f8bcf5bae2d7cc6ea4528949b0f12145413c7dd045d30a67e1181c995"
+    },
+    {
+      "path": "ui/qml/assets/icons/calendar.svg",
+      "bytes": 1862,
+      "sha256": "4c90632e4f742b42306abcd956d47033a2c577d6aee80b195b0367987fa3b719"
+    },
+    {
+      "path": "ui/qml/assets/icons/clock.svg",
+      "bytes": 2971,
+      "sha256": "cd51a1053e28fff655bc650d7e521d4e4f9145f84129c660e793122cd81f7bbe"
+    },
+    {
+      "path": "ui/qml/assets/icons/icon-shape.js",
+      "bytes": 767,
+      "sha256": "aa527f58c886f082307caf88d35547ed7144d7554a4ee309a2b66b1828175edb"
+    },
+    {
+      "path": "ui/qml/assets/icons/icons.json",
+      "bytes": 3209,
+      "sha256": "1c0be3470be590d89423b4a3582555a11b63fb633c44571d91d58f409bdf9b86"
+    },
+    {
+      "path": "ui/qml/assets/icons/notes.svg",
+      "bytes": 3229,
+      "sha256": "cb1989fb264f7d04c3349e60d9a112100f2a6c2043bc9535669625a9b473d311"
+    },
+    {
+      "path": "ui/qml/assets/icons/settings.svg",
+      "bytes": 2913,
+      "sha256": "91d563b25b6e003f5379485824b5b0b341a509367893835beb0cb500d1d91b2f"
+    },
+    {
+      "path": "ui/qml/assets/icons/terminal.svg",
+      "bytes": 1592,
+      "sha256": "442e14d6380022b1251f10309f190769320a92b0b37d8a7d4bb54853c4841cb8"
+    },
+    {
+      "path": "ui/qml/assets/icons/weather.svg",
+      "bytes": 1263,
+      "sha256": "f58fbadcf8c56cab58d11c9ec091228a647d8d1a73d28bd07fca722ddbfb6996"
+    },
+    {
+      "path": "ui/qml/assets/landscape.svg",
+      "bytes": 1549,
+      "sha256": "66f1d45aadb9edc194e96041ad181ddf6c2bde3a221f2a1f714c1179d10e6611"
+    },
+    {
+      "path": "ui/qml/assets/mountain-clock-ridge.svg",
+      "bytes": 620,
+      "sha256": "8e9fde6bb099c3e74d2f47a6cdc9ef098dd353314bf823b8d65977d69649c7cd"
+    },
+    {
+      "path": "ui/qml/assets/mountain-mist.svg",
+      "bytes": 2565,
+      "sha256": "abcc374043bf82807d9d23425968b8d2725a862ee02b8363a8b4f4351f7ac392"
+    },
+    {
+      "path": "ui/qml/assets/wallpapers/README.md",
+      "bytes": 1260,
+      "sha256": "5297c99b3e07a629d66ebb4b4ede5d975811bcf49a45fc587911e960888b3896"
+    },
+    {
+      "path": "ui/qml/assets/wallpapers/dreamy-manga-girl.jpg",
+      "bytes": 403082,
+      "sha256": "d757f64a36ff44f0a8ba33c400c68e862bdd6e1f3996abefec2c47181026952e"
+    },
+    {
+      "path": "ui/qml/assets/wallpapers/think-different.jpg",
+      "bytes": 98969,
+      "sha256": "304bd0722f170b2f2e2d7edf29d740899331cf5d117075a3cc937e177b96263a"
+    },
+    {
+      "path": "ui/shellprocess.cpp",
+      "bytes": 4302,
+      "sha256": "23ea3b3ede3b7b0f30c734d2a4bbc284dcf89d6a1d241af71ec3b4f44d711774"
+    },
+    {
+      "path": "ui/shellprocess.h",
+      "bytes": 1283,
+      "sha256": "d2f417ca751a1011617ebba5dd5886bb1ac7fb838a8a69ffc089a9ff39e14ece"
+    }
+  ]
+}

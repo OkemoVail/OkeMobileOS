@@ -1,0 +1,58 @@
+{
+  "status": "pam-login-console-passed-serial-seat-unavailable",
+  "build_result": {
+    "status": "passed",
+    "action": "build",
+    "command": [
+      "make",
+      "-C",
+      "/home/okemo/.local/share/opencode/worktree/005e75/working-os-foundation/sources/buildroot-2026.11/tree",
+      "O=/home/okemo/.local/share/opencode/worktree/005e75/working-os-foundation/build/okemos-x86_64",
+      "BR2_JLEVEL=4",
+      "BR2_DL_DIR=/home/okemo/.local/share/opencode/worktree/005e75/working-os-foundation/build/okemos-downloads/packages",
+      "BR2_WGET=/usr/bin/python3 -m okemos_build.downloads",
+      "BR2_GIT=/usr/bin/python3 -m okemos_build.downloads --unsupported-backend",
+      "BR2_SVN=/usr/bin/python3 -m okemos_build.downloads --unsupported-backend",
+      "BR2_CVS=/usr/bin/python3 -m okemos_build.downloads --unsupported-backend",
+      "BR2_BZR=/usr/bin/python3 -m okemos_build.downloads --unsupported-backend",
+      "BR2_HG=/usr/bin/python3 -m okemos_build.downloads --unsupported-backend",
+      "BR2_CURL=/usr/bin/python3 -m okemos_build.downloads --unsupported-backend",
+      "BR2_SCP=/usr/bin/python3 -m okemos_build.downloads --unsupported-backend",
+      "BR2_SFTP=/usr/bin/python3 -m okemos_build.downloads --unsupported-backend",
+      "BR2_EXTERNAL=/home/okemo/.local/share/opencode/worktree/005e75/working-os-foundation/configs/buildroot",
+      "-j4",
+      "all"
+    ],
+    "started_at": "2026-12-18T06:53:13.087839+00:00",
+    "finished_at": "2026-12-18T06:53:24.738942+00:00",
+    "returncode": 0,
+    "timed_out": false,
+    "stop_reason": null,
+    "log_path": "/home/okemo/.local/share/opencode/worktree/005e75/working-os-foundation/build/okemos-x86_64/build.log"
+  },
+  "artifacts": [
+    {
+      "path": "artifacts/okemos-graphics-pam-login/bzImage",
+      "bytes": 6718464,
+      "sha256": "42d2392290e837abcd997cb02b0d3465d8a2f4b8038683eb02bf4953e132e754"
+    },
+    {
+      "path": "artifacts/okemos-graphics-pam-login/rootfs.ext2",
+      "bytes": 201326592,
+      "sha256": "f4c2b9fcaa17237043f0c460a1c70d5788afca775b3c4438624d337b07e465cf"
+    }
+  ],
+  "evidence": "build/okemos-vm/sway-pam-4c43l3_9/result.json",
+  "session_evidence": {
+    "uid": 1000,
+    "session": "c1",
+    "runtime": "/run/user/1000",
+    "seat": null,
+    "sway_started": false
+  },
+  "limitations": [
+    "No rendered compositor",
+    "Serial session intentionally has no seat; authenticated virtual-terminal probe remains",
+    "No secure lock or external app acceptance"
+  ]
+}

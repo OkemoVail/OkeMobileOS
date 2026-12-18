@@ -1,0 +1,12 @@
+{
+  "version": "1.8.6",
+  "archive": "artifacts/okemos-swaylock-source/swaylock-1.8.6.tar.gz",
+  "sha256": "a15154348fef852fdb224112d137c393c826478b777f63479beb15e8d3812eaf",
+  "license_sha256": "95224d118a325daf31828afcca98cd958d53f0a7cdd856b50b1be8ac44832faf",
+  "verification": "official HTTPS release API digest matches; detached signature trust not established",
+  "archive_bytes": 34602,
+  "build_estimate_bytes": 134217728,
+  "extra_downloads": "none expected, cairo/wayland/xkbcommon/PAM already available",
+  "protocol": "ext-session-lock-v1",
+  "policy": "explicit pam_unix auth+account; no nullok/setuid fallback"
+}

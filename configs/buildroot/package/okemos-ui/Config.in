@@ -1,0 +1,5 @@
+config BR2_PACKAGE_OKEMOS_UI
+	bool "okemOS verified snapshot UI"
+	depends on BR2_PACKAGE_QT6DECLARATIVE_QUICK
+	depends on BR2_PACKAGE_QT6WAYLAND
+	select BR2_PACKAGE_QT6SVG
