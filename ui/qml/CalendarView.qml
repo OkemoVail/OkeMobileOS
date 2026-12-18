@@ -11,6 +11,7 @@ Item {
     id: view
     property date now: new Date()
     property string typeface: "Noto Sans"
+    property bool reducedMotion: false
     // { "yyyy-MM-dd": [ { time, title } ] }
     property var events: ({})
     signal eventsEdited(var events)
@@ -26,7 +27,8 @@ Item {
         while (m < 0) { m += 12; --y }
         while (m > 11) { m -= 12; ++y }
         month = m; year = y
-        slide.from = n > 0 ? 40 : -40; slide.restart()
+        if (reducedMotion) slide.jump(0)
+        else { if (!slide.running) slide.jump(n > 0 ? 40 : -40); slide.go(0, null, 0.26, 1) }
     }
     function goToday() { year = now.getFullYear(); month = now.getMonth(); selected = now }
     function addEvent(title, time) {
@@ -77,7 +79,7 @@ Item {
         readonly property real cell: (view.width - 24) / 7
         readonly property int lead: (new Date(view.year, view.month, 1).getDay() + 6) % 7   // Monday first
         readonly property int days: new Date(view.year, view.month + 1, 0).getDate()
-        transform: Translate { id: shift }
+        transform: Translate { id: shift; x: slide.value }
         Repeater {
             model: 42
             delegate: Item {
@@ -112,7 +114,7 @@ Item {
             }
         }
     }
-    NumberAnimation { id: slide; target: shift; property: "x"; to: 0; duration: 260; easing.type: Easing.OutCubic }
+    MotionValue { id: slide; reducedMotion: view.reducedMotion; precision: 0.05 }
     // Month swipe.
     DragHandler {
         target: null; yAxis.enabled: false

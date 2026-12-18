@@ -11,6 +11,7 @@ Item {
     id: view
     property date now: new Date()
     property string typeface: "Noto Sans"
+    property bool reducedMotion: false
     property string tab: "timer"
     signal timerFinished(string label)
     readonly property color ink: "#ffffff"
@@ -154,12 +155,12 @@ Item {
                     objectName: "alarmSwitch" + alarm.index
                     anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
                     width: 51; height: 31; radius: 15.5
-                    color: alarm.modelData.on ? "#30d158" : "#39393d"
-                    Behavior on color { ColorAnimation { duration: 180 } }
+                    color: alarmColor.value
+                    MotionColor { id: alarmColor; destination: alarm.modelData.on ? "#30d158" : "#39393d"; reducedMotion: view.reducedMotion }
                     Rectangle {
                         width: 27; height: 27; radius: 13.5; y: 2; color: "#ffffff"
-                        x: alarm.modelData.on ? 22 : 2
-                        Behavior on x { SpringAnimation { spring: 5; damping: 0.45 } }
+                        x: alarmPosition.value
+                        MotionFollow { id: alarmPosition; destination: alarm.modelData.on ? 22 : 2; reducedMotion: view.reducedMotion; response: 0.24; damping: 0.85 }
                     }
                     TapHandler { margin: 8; onTapped: view.toggleAlarm(alarm.index) }
                 }

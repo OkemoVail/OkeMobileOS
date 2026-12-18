@@ -27,6 +27,9 @@ TestCase {
         shell.brightnessDemo = 0.65
         // Never spawn a real shell process from the test runner.
         shell.allowTerminal = false
+        shell.closeRecents()
+        shell.recentApps = []
+        shell.recentShots = ({})
         shell.wallpaperSource = ""
         shell.wallpaperBroken = false
         shell.homeEditing = false
@@ -54,6 +57,63 @@ TestCase {
         compare(fresh.reducedMotion, false)
         fresh.destroy()
     }
+    function test_recentAppsRetainStateAndOrder() {
+        unlock()
+        shell.openPage("notes")
+        shell.note = "Retained across app switching"
+        shell.openPage("clock")
+        shell.openPage("notes")
+        compare(shell.recentApps.join(","), "notes,clock", "History is deduplicated and most recent first")
+        shell.openRecents()
+        verify(findChild(shell, "recentsOverlay").visible)
+        verify(!findChild(shell, "notesPage").enabled, "Background app cannot receive task-switcher taps")
+        shell.resumeRecent("clock")
+        compare(shell.page, "clock")
+        shell.resumeRecent("notes")
+        compare(shell.note, "Retained across app switching")
+        shell.openRecents()
+        shell.removeRecent("clock")
+        compare(shell.recentApps.join(","), "notes")
+        shell.goBack()
+        compare(shell.recentsOpen, false)
+        compare(shell.page, "notes", "Back dismisses the switcher without leaving the app")
+        shell.goHome()
+        shell.note = ""
+    }
+    function test_recentsEmptyAndHomeExit() {
+        unlock()
+        shell.openRecents()
+        verify(findChild(shell, "recentsOverlay").visible, "Empty switcher has a way out")
+        findChild(shell, "recentsHome").clicked()
+        compare(shell.page, "home")
+        compare(shell.recentsActive, false)
+    }
+    function test_fastWidgetExitKeepsVisibleCanvas_data() {
+        return [{tag: "weather", app: "weather"}, {tag: "clock", app: "clock"}]
+    }
+    function test_fastWidgetExitKeepsVisibleCanvas(data) {
+        unlock(); shell.reducedMotion = false
+        const widget = findChild(shell, "homeWidget_" + data.app)
+        shell.launchFrom(data.app, widget); settled(data.app)
+        const m = shell.motionFor(data.app)
+        verify(shell.beginGesture("home"))
+        shell.gestureDistance = 140
+        shell.commitGesture(3000, 0)
+        let minW = 999, minH = 999, previousWidth = m.cardRect.width
+        const deadline = Date.now() + 2500
+        while (m.running && Date.now() < deadline) {
+            minW = Math.min(minW, m.cardRect.width)
+            minH = Math.min(minH, m.cardRect.height)
+            verify(m.cardRect.width <= previousWidth + 0.5, "Widget size never rebounds into a snap")
+            verify(m.cardRect.width >= m.launchSize.width - 0.5, "Widget does not undershoot its slot")
+            previousWidth = m.cardRect.width
+            verify(m.cardOpacity > 0.99, "Closing widget retains its opaque owner")
+            wait(8)
+        }
+        verify(minW >= m.launchSize.width * 0.85 && minH >= m.launchSize.height * 0.85,
+               "Fast exit must not collapse the widget canvas: " + minW + "x" + minH + " target " + m.launchSize.width + "x" + m.launchSize.height)
+        settled(data.app); settled("home")
+    }
     function test_externalIconPackIsOptional() {
         shell.iconOverrides = ({notes: Qt.resolvedUrl("../qml/assets/mountain-mist.svg")})
         verify(shell.iconSource("notes").toString().endsWith("mountain-mist.svg"))
@@ -65,12 +125,19 @@ TestCase {
         unlock(); shell.reducedMotion = false
         const field = findChild(shell, "launcherField")
         verify(field.visible && field.parent.visible, "Same search field exists on Home")
+        compare(field.parent.border.width, 0, "Search glass has no outline")
+        const dock = findChild(shell, "homeDock")
+        const dockBounds = shell.renderedBounds(dock)
+        verify(field.parent.y > shell.height / 2, "Home search stays in the lower screen")
+        fuzzyCompare(field.parent.y + field.parent.height, dockBounds.y - 12, 1,
+                     "Home search pill sits just above the dock")
         shell.openLauncher("search"); wait(80)
         compare(findChild(shell, "launcherField"), field)
         const before = field.parent.y
         shell.closeLauncher()
         fuzzyCompare(field.parent.y, before, 0.5, "Reversal does not recreate or jump the search field")
         shell.openLauncher("search"); tryCompare(shell, "launcherReveal", 1, 2000)
+        compare(field.parent.border.width, 0, "Expanded search stays borderless")
         const icon = findChild(shell, "searchSuggestionIcon_clock")
         verify(icon !== null)
         const r = shell.renderedBounds(icon)
@@ -79,6 +146,50 @@ TestCase {
         compare(m.session.face, icon, "Tapped suggestion owns launch visual")
         fuzzyCompare(m.cardRect.width, r.width, 0.5, "Capture actual suggestion width")
         settled("clock")
+    }
+    function test_satoshiFontIsBundled() {
+        const font = findChild(shell, "uiFontLoader")
+        tryCompare(font, "status", FontLoader.Ready)
+        verify(shell.typeface.indexOf("Satoshi") >= 0, "UI uses bundled Satoshi")
+    }
+    function test_searchSurfaceNeverDisappearsDuringHandoff() {
+        unlock(); shell.reducedMotion = false
+        const bar = findChild(shell, "launcherBar")
+        const field = findChild(shell, "launcherField")
+        shell.openLauncher("search")
+        verify(bar.visible && bar.opacity > 0.95, "Opening starts with the existing visible Home pill")
+        wait(100)
+        shell.closeLauncher()
+        wait(40)
+        shell.openLauncher("search")
+        compare(findChild(shell, "launcherField"), field, "Interruption retains the same field")
+        tryCompare(shell, "launcherReveal", 1, 2000)
+        shell.closeLauncher()
+        const deadline = Date.now() + 2000
+        while (shell.launcherMode !== "" && Date.now() < deadline) {
+            verify(bar.visible && bar.opacity > 0.95, "Closing morphs into Home without fading away: " + bar.opacity)
+            wait(8)
+        }
+        compare(shell.launcherMode, "")
+        verify(bar.visible && bar.opacity > 0.95, "Settling does not reappear from zero opacity")
+    }
+    function test_launcherBlocksHomeClickThrough() {
+        unlock()
+        shell.openLauncher("search")
+        const widget = findChild(shell, "homeWidget_weather")
+        const p = widget.mapToItem(shell, widget.width / 2, widget.height / 2)
+        mouseClick(shell, p.x, p.y)
+        compare(shell.page, "home", "Tapping Search backdrop must not launch the underlying widget")
+        shell.openLauncher("search")
+        shell.reducedMotion = false
+        shell.closeLauncher()
+        wait(50)
+        verify(shell.launcherMode !== "", "Dismissal remains in flight")
+        const closingPoint = widget.mapToItem(shell, widget.width / 2, widget.height / 2)
+        mouseClick(shell, closingPoint.x, closingPoint.y)
+        compare(shell.page, "home", "Dismissal must retain modal touch ownership until settled")
+        shell.reducedMotion = true
+        shell.closeLauncher()
     }
     function test_searchTouchKeyboardAndWeatherSummary() {
         unlock()
@@ -131,9 +242,9 @@ TestCase {
         const card = findChild(shell, "clockPage")
         const face = findChild(shell, "clockWidgetFace")
         const deadline = Date.now() + 2000
-        while (card.surfaceProgress < 0.3 && Date.now() < deadline) wait(4)
-        verify(card.surfaceProgress >= 0.3 && card.surfaceProgress < 0.9, "Sample early expansion")
-        compare(card.fill, 1, "App reveal finishes early, not at fullscreen")
+        while (card.surfaceProgress < 0.55 && Date.now() < deadline) wait(4)
+        verify(card.surfaceProgress >= 0.55 && card.surfaceProgress < 0.9, "Sample widget handoff")
+        compare(card.fill, 1, "Widget handoff finishes before fullscreen")
         fuzzyCompare(face.width / face.height, widget.width / widget.height, 0.001, "Widget aspect ratio is preserved")
         compare(face.parent, findChild(shell, "clockBody"), "Widget artwork shares the card clipping mask")
         settled("clock")
@@ -141,10 +252,46 @@ TestCase {
         fuzzyCompare(face.width / face.height, widget.width / widget.height, 0.001, "Return does not stretch widget")
         settled("clock"); settled("home")
     }
+    function test_widgetCanvasIsNotCropped_data() {
+        return [{ tag: "landscape", app: "weather" },
+                { tag: "square", app: "clock" },
+                { tag: "calendar", app: "calendar" }]
+    }
+    function test_widgetCanvasIsNotCropped(data) {
+        unlock(); shell.reducedMotion = false
+        const widget = findChild(shell, "homeWidget_" + data.app)
+        shell.launchFrom(data.app, widget)
+        const card = findChild(shell, data.app + "Page"), m = card.motion
+        const face = findChild(shell, data.app + "WidgetFace")
+        const content = findChild(shell, data.app + "Content")
+        // Freeze real geometry controllers, then sample both directions without
+        // wall-clock races. Springs 8/9 are the shared width/height channels.
+        for (let s of m.springs) s.stop()
+        for (let p of [0, 0.12, 0.3, 0.6, 1, 0.6, 0.3, 0.12, 0]) {
+            m.springs[8].jump(m.launchSize.width + (shell.width - m.launchSize.width) * p)
+            m.springs[9].jump(m.launchSize.height + (shell.height - m.launchSize.height) * p)
+            verify(face.width <= card.width + 0.5 && face.height <= card.height + 0.5,
+                   "Entire widget remains visible at progress " + p)
+            fuzzyCompare(face.width / face.height, widget.width / widget.height, 0.001,
+                         "Widget content is not stretched")
+            verify(content.width * content.scale >= card.width - 0.5
+                   && content.height * content.scale >= card.height - 0.5,
+                   "App content fills the card without empty bands")
+            if (p === 0.3) verify(card.fill > 0 && card.fill < 0.9,
+                                  "Large widget handoff does not finish abruptly")
+            if (p === 0) compare(card.faceOpacity, 1, "Landing restores the complete widget")
+        }
+        shell.reducedMotion = true
+        shell.goHome()
+    }
     function test_fluidMotionUsesQuietSpringsAndRealElapsedTime() {
         compare(shell.springSmooth.damping, 1)
         compare(shell.springSnappy.damping, 1)
+        compare(shell.springLaunch.damping, 1)
         compare(shell.springClose.damping, 1)
+        compare(shell.highVelocityFactor(0), 0)
+        compare(shell.highVelocityFactor(600), 0)
+        verify(shell.highVelocityFactor(2400) > 0.8)
         compare(shell.animationDelta(0.12), 0.12)
         compare(shell.animationDelta(-0.01), 0)
         compare(shell.animationDelta(NaN), 0)
@@ -369,6 +516,23 @@ TestCase {
         verify(findChild(shell, "settingsApp").visible)
         verify(findChild(shell, "homePill").visible)
     }
+    function test_iconRendererKeepsStableTextureAcrossSizes() {
+        unlock()
+        const face = findChild(shell, "notesIconFace")
+        const tile = findChild(shell, "notesApp").contentItem.children[0]
+        compare(face.artwork.source, tile.artwork.source)
+        compare(face.artwork.sourceSize, tile.artwork.sourceSize,
+                "Home and transition share the artwork cache key")
+        verify(face.rasterSize >= 512, "Transition artwork is not a small fixed texture")
+        const resolution = face.artwork.sourceSize
+        shell.reducedMotion = false
+        shell.openPage("notes")
+        wait(80)
+        compare(face.artwork.sourceSize, resolution, "Scaling does not reload the SVG")
+        tryCompare(face.artwork, "status", Image.Ready)
+        settled("notes")
+        shell.goHome(); settled("notes"); settled("home")
+    }
     function test_animatedPages() {
         shell.reducedMotion = false
         shell.openPage("home")
@@ -444,24 +608,24 @@ TestCase {
         settled("settings")
         shell.openPage("quick"); settled("quick")
         const tile = findChild(shell, "bluetoothTile")
-        const initial = tile.background.color.toString()
+        const initial = tile.background.tint.toString()
         tile.toggle(); tile.clicked()
         compare(shell.bluetoothDemo, true)
         wait(40)
-        verify(tile.background.color.toString() !== initial && tile.background.color.toString() !== shell.blue.toString(), "Toggle color interpolates: " + tile.background.color)
+        verify(tile.background.tint.toString() !== initial && tile.background.tint.toString() !== shell.blue.toString(), "Glass tint interpolates: " + tile.background.tint)
         shell.reducedMotion = true
         compare(tile.scale, 1)
-        compare(tile.background.color, shell.blue, "Reduced motion completes in-flight feedback")
+        compare(tile.background.tint, shell.blue, "Reduced motion completes in-flight feedback")
     }
     function test_animatedAppearance() {
         shell.reducedMotion = false
         const panel = findChild(shell, "lockAppearancePanel")
         panel.open()
         wait(60)
-        verify(panel.visible && !panel.opened, "Popup has a real native entrance")
+        verify(panel.visible && !panel.motionOpened, "Popup has a shared-engine entrance")
         verify(panel.opacity > 0 && panel.opacity < 1)
         shell.reducedMotion = true
-        tryCompare(panel, "opened", true)
+        tryCompare(panel, "motionOpened", true)
         compare(panel.opacity, 1)
         shell.reducedMotion = false
         panel.close()
@@ -472,7 +636,7 @@ TestCase {
         verify(findChild(shell, "customizeLockButton").activeFocus)
         shell.reducedMotion = false
         panel.open(); wait(40); panel.close(); wait(30); panel.open()
-        tryCompare(panel, "opened", true)
+        tryCompare(panel, "motionOpened", true)
         compare(panel.opacity, 1)
         panel.close(); tryCompare(panel, "visible", false)
     }
@@ -630,7 +794,7 @@ TestCase {
         verify(motion.fromIcon, "App page grows from the tapped icon")
         const card = findChild(shell, "notesPage")
         const face = findChild(shell, "notesIconFace")
-        compare(face.parent, card, "Icon artwork is not clipped by the app-body corner mask")
+        compare(face.parent, findChild(shell, "notesBody"), "Icon artwork shares the card's continuous-corner mask")
         const tile = shell.iconPoint("notes")
         wait(40)
         verify(motion.morph > 0 && motion.morph < 1, "Intermediate morph: " + motion.morph)
@@ -649,8 +813,10 @@ TestCase {
         fuzzyCompare(appContent.y, (card.height - shell.height * appContent.scale) / 2, 0.001,
                      "Top and bottom crop remain mirrored")
         verify(Math.abs(card.x + card.width / 2 - tile.x) < 60, "Card grows out of the icon position")
-        // Home zooms around the tapped icon, and the wallpaper dims in parallel.
-        fuzzyCompare(shell.homeOrigin.x, tile.x, 0.5)
+        // Home zooms purely forward/backward around the screen centre (not
+        // pulling icons sideways toward the tapped app), while wallpaper dims.
+        fuzzyCompare(shell.homeOrigin.x, shell.width / 2, 0.5)
+        fuzzyCompare(shell.homeOrigin.y, shell.height / 2, 0.5)
         verify(findChild(shell, "wallpaperDim").opacity > 0)
         verify(shell.appWallpaperBlur > 0, "Wallpaper blurs during app opening")
         const wallpaperBlur = findChild(shell, "wallpaperTransitionBlur")
@@ -681,6 +847,11 @@ TestCase {
         for (const app of apps) fuzzyCompare(app.opacity, apps[0].opacity, 0.001)
         // Radial: edge icons travel outward-in, in opposite directions.
         verify(apps[0].transform[0].x < 0 && apps[3].transform[0].x > 0, "Icons converge from the edges")
+        for (const app of apps) {
+            verify(Math.abs(app.transform[0].x) < 40 && Math.abs(app.transform[0].y) < 50,
+                   "Icon fly-in stays near its home position")
+            verify(app.scale < 1.12, "Fly-in does not inflate icons excessively")
+        }
         const wall = findChild(shell, "wallpaperImage")
         verify(shell.homeDepth > 0)
         compare(wall.scale, 1, "Wallpaper stays still while the icons zoom")
@@ -689,14 +860,41 @@ TestCase {
         settled("home")
         for (const app of apps) { tryCompare(app, "opacity", 1, 1000); tryCompare(app.transform[0], "x", 0, 1500) }
         compare(wall.scale, 1)
-        // Opening an app dives the home screen toward the viewer.
-        shell.openPage("clock"); wait(60)
-        verify(findChild(shell, "homeMotion").zoom > 1, "Home zooms in behind a launching app")
+        // Opening an app recedes the home screen (zoom < 1) and zooms the
+        // wallpaper noticeably in; closing zooms both back to 1.0.
+        shell.openPage("clock"); wait(80)
+        verify(findChild(shell, "homeMotion").zoom < 1, "Home recedes behind a launching app: " + findChild(shell, "homeMotion").zoom)
+        verify(wall.scale > 1.02, "Wallpaper zooms noticeably in while opening an app: " + wall.scale)
         settled("clock")
+        verify(wall.scale >= 1.23, "Wallpaper reaches stronger zoom depth when app is open: " + wall.scale)
+        shell.goHome(); wait(80)
+        verify(wall.scale > 1.02 && wall.scale < 1.24, "Wallpaper zooms back out while closing an app: " + wall.scale)
+        settled("clock"); settled("home")
+        fuzzyCompare(wall.scale, 1, 0.001, "Wallpaper returns to scale 1 on Home")
+        // Launching from a widget triggers the exact same wallpaper zoom & Home recede.
+        const hw = findChild(shell, "homeWidget_weather")
+        mouseClick(hw, hw.width / 2, hw.height / 2); wait(80)
+        verify(findChild(shell, "homeMotion").zoom < 1, "Home recedes behind a launching widget")
+        verify(wall.scale > 1.02, "Wallpaper zooms in while opening from a widget: " + wall.scale)
+        settled("weather")
+        verify(wall.scale > 1.10, "Wallpaper reaches full zoom depth when widget app is open: " + wall.scale)
+        shell.goHome(); settled("weather"); settled("home")
+        fuzzyCompare(wall.scale, 1, 0.001, "Wallpaper returns to scale 1 after widget close")
         shell.reducedMotion = true
-        shell.goHome()
+        shell.openPage("clock"); shell.goHome()
         compare(findChild(shell, "homeMotion").zoom, 1)
+        compare(wall.scale, 1)
         compare(apps[0].opacity, 1)
+    }
+    function test_translucentPanelsHaveSharedBlurMaterial() {
+        unlock()
+        for (const name of ["launcherBar", "searchKeyboard", "quickMenu", "gallerySurface", "banner"]) {
+            const surface = findChild(shell, name)
+            verify(surface !== null, name + " exists")
+            const blur = findChild(surface, "glassBackdrop")
+            verify(blur !== null, name + " uses shared backdrop blur")
+            verify(blur.backdrop !== surface, "Blur cannot recursively capture itself")
+        }
     }
     function test_unlockDragDrivesArrival() {
         shell.reducedMotion = false
@@ -875,10 +1073,15 @@ TestCase {
         shell.reducedMotion = false
         shell.goHome()
         const motion = findChild(shell, "notesMotion")
-        wait(120)
+        tryVerify(() => motion.morphPos <= 0.55, 2000)
         verify(motion.morph > 0 && motion.morph < 1, "Return is in flight")
-        verify(Math.abs(motion.morphPos - motion.morph) < 0.04,
-               "Size and position share one response: size " + motion.morph + " position " + motion.morphPos)
+        verify(motion.morphPos - motion.morph > 0.12 && motion.morphPos - motion.morph < 0.30,
+               "Close shrinks earlier while retaining its travel timing: size " + motion.morph + " position " + motion.morphPos)
+        verify(motion.running && motion.morphPos > motion.morph,
+               "Position continues after the earlier shrink: " + motion.morphPos)
+        const widthProgress = (motion.cardRect.width - motion.launchSize.width) / (shell.width - motion.launchSize.width)
+        verify(motion.morphPos - widthProgress > 0.12,
+               "Rendered card width must shrink earlier too: " + widthProgress)
         verify(!motion.landed, "Small card still travels before icon handoff")
         settled("notes"); settled("home")
     }
@@ -894,7 +1097,9 @@ TestCase {
         // The card's bottom edge stays under the finger.
         fuzzyCompare(shell.height / 2 * (1 + clock.shownZoom) + clock.shownY, shell.height - 120, 1)
         verify(findChild(shell, "homePage").visible && shell.homeOpacity > 0, "Home is revealed beneath")
-        verify(findChild(shell, "settingsApp").transform[0].x < 0, "Home icons converge with the finger")
+        fuzzyCompare(findChild(shell, "settingsApp").transform[0].x, 0, 0.01, "Home icons do not drift laterally during app close")
+        fuzzyCompare(shell.homeOrigin.x, shell.width / 2, 0.5, "Home zooms purely forward/backward around screen centre")
+        fuzzyCompare(shell.homeOrigin.y, shell.height / 2, 0.5, "Home zooms purely forward/backward around screen centre")
         const before = clock.screenCentre, widthBefore = clock.cardRect.width * clock.shownZoom
         mouseRelease(shell, 220, 628)
         compare(shell.page, "home")
@@ -902,16 +1107,17 @@ TestCase {
         const after = clock.screenCentre
         verify(Math.hypot(after.x - before.x, after.y - before.y) < 1, "Card is handed off where it is on screen, no jump")
         fuzzyCompare(clock.cardRect.width * clock.shownZoom, widthBefore, 1, "Card keeps its on-screen size at release")
-        // It then heads straight for its icon: every sample lies on the line
-        // from the release point to the icon, never above or beside it.
+        // Position-dependent closing arc: straight when vertically aligned or
+        // horizontally aligned with the icon; curves upward when the icon is
+        // above the release position and downward when the icon is below it.
         const goal = shell.iconPoint("clock")
+        const beforeX = before.x, beforeY = before.y
         for (let i = 0; i < 12; ++i) {
             wait(16)
             const c = clock.screenCentre
-            const cross = (goal.x - before.x) * (c.y - before.y) - (goal.y - before.y) * (c.x - before.x)
-            verify(Math.abs(cross) / Math.hypot(goal.x - before.x, goal.y - before.y) < 3,
-                   "Card travels straight to its icon: off line by " + (cross / Math.hypot(goal.x - before.x, goal.y - before.y)).toFixed(1))
-            verify(c.y >= before.y - 0.5, "Card never rises above where it was released: " + c.y)
+            // Clock sits above the release point (goal.y < beforeY), so the card
+            // moves upward toward its icon and never drops below the release Y.
+            verify(c.y <= beforeY + 0.5, "Card arcs upward toward top icon: " + c.y)
             // It shrinks first: halfway home in position, it is already well past halfway in size.
             if (clock.morphPos < 0.55 && clock.morphPos > 0.3)
                 verify(clock.morph < 1 && clock.morphPos < 1, "Size and position both carry the release into closing")
@@ -925,6 +1131,110 @@ TestCase {
         const icon = shell.iconPoint("clock"), cc = clock.screenCentre
         verify(Math.hypot(cc.x - icon.x, cc.y - icon.y) < 16 && clock.cardRect.width * clock.shownZoom < shell.appIconSize + 10,
                "Card is nearly on its icon and icon-sized at the hand-off: " + cc.x.toFixed(1) + "," + cc.y.toFixed(1))
+        settled("clock"); settled("home")
+    }
+    function test_closeSeamlessHandoffs_data() {
+        return [{ tag: "slow", speed: 300, lateral: 0 },
+                { tag: "fast", speed: 3200, lateral: 0 },
+                { tag: "diagonal", speed: 2400, lateral: 1800 }]
+    }
+    function test_closeSeamlessHandoffs(data) {
+        unlock(); shell.reducedMotion = false
+        click("clockApp"); settled("clock"); settled("home")
+        const motion = shell.motionFor("clock")
+        const tile = findChild(shell, "clockApp")
+        const card = findChild(shell, "clockPage")
+        verify(shell.beginGesture("home"))
+        shell.gestureDistance = 140
+        shell.gestureDx = 35
+        const before = motion.screenCentre
+        const width = motion.cardRect.width * motion.shownZoom
+        const height = motion.cardRect.height * motion.shownZoom
+        const radius = motion.cardRadius * motion.shownZoom
+        const wallpaper = findChild(shell, "wallpaperImage").scale
+        shell.commitGesture(data.speed, data.lateral)
+        verify(Math.hypot(motion.screenCentre.x - before.x, motion.screenCentre.y - before.y) < 0.5,
+               "Release preserves card position")
+        fuzzyCompare(motion.cardRect.width * motion.shownZoom, width, 0.5, "Release preserves width")
+        fuzzyCompare(motion.cardRect.height * motion.shownZoom, height, 0.5, "Release preserves height")
+        fuzzyCompare(motion.cardRadius * motion.shownZoom, radius, 0.5, "Release preserves corner radius")
+        fuzzyCompare(findChild(shell, "wallpaperImage").scale, wallpaper, 0.001, "Wallpaper has no release jump")
+        const deadline = Date.now() + 5000
+        while (!motion.landed && Date.now() < deadline) {
+            compare(tile.cover, 1, "No duplicate source icon before landing")
+            compare(card.opacity, 1, "Moving card stays opaque until handoff")
+            wait(4)
+        }
+        verify(motion.landed, "Return reaches landing gate")
+        compare(tile.cover, 0, "Source icon appears at landing")
+        verify(Math.hypot(motion.screenCentre.x - motion.liveLaunchPoint.x,
+                          motion.screenCentre.y - motion.liveLaunchPoint.y) < 0.5, "Landing is position-exact")
+        fuzzyCompare(motion.cardRect.width * motion.shownZoom, tile.iconSize, 0.5, "Landing is size-exact")
+        compare(tile.contentItem.children[0].scale, 1, "No second landing bounce")
+        settled("clock"); settled("home")
+    }
+    function test_closeDepthScalesWithReleaseVelocity() {
+        unlock()
+        function widthAfterRelease(speed) {
+            shell.reducedMotion = true
+            shell.openPage("clock", shell.iconPoint("clock"))
+            settled("clock"); settled("home")
+            shell.reducedMotion = false
+            const motion = shell.motionFor("clock")
+            verify(shell.beginGesture("home"))
+            shell.gestureDistance = 140
+            shell.commitGesture(speed, 0)
+            // Compare at equal travel progress rather than wall-clock waits:
+            // render frames can arrive late while the OS build runs in parallel.
+            let previousPosition = motion.morphPos
+            let previousWidth = motion.cardRect.width
+            let width = previousWidth
+            for (let i = 0; i < 150 && motion.morphPos > 0.6; ++i) {
+                previousPosition = motion.morphPos
+                previousWidth = motion.cardRect.width
+                wait(4)
+            }
+            verify(motion.morphPos <= 0.6, "Return reaches sample position")
+            const span = previousPosition - motion.morphPos
+            const fraction = span > 0 ? (previousPosition - 0.6) / span : 1
+            width = previousWidth + (motion.cardRect.width - previousWidth) * fraction
+            settled("clock"); settled("home")
+            return width
+        }
+        const slow = widthAfterRelease(400)
+        const medium = widthAfterRelease(1600)
+        const fast = widthAfterRelease(3200)
+        verify(medium < slow, "Medium swipe should recede more: " + medium + " vs " + slow)
+        const iconWidth = shell.motionFor("clock").launchSize.width
+        verify(fast < medium, "Faster swipe should continuously increase recession: " + fast + " vs " + medium)
+        verify(fast - iconWidth > (medium - iconWidth) * 0.50,
+               "Velocity response stays gentle rather than collapsing the app: " + fast + " vs " + medium)
+        verify(fast > 0, "Depth shrink must retain a positive canvas")
+    }
+    function test_closeRecedesWithoutFlickThrow_data() {
+        return [{ tag: "upward", lateral: 0 }, { tag: "diagonal", lateral: 3000 }]
+    }
+    function test_closeRecedesWithoutFlickThrow(data) {
+        unlock(); shell.reducedMotion = false
+        click("clockApp"); settled("clock"); settled("home")
+        const motion = findChild(shell, "clockMotion")
+        verify(shell.beginGesture("home"))
+        shell.gestureDistance = 140
+        shell.commitGesture(4000, data.lateral)
+        const start = motion.screenCentre
+        const target = motion.launchPoint
+        let previousDistance = Math.hypot(start.x - target.x, start.y - target.y)
+        for (let i = 0; i < 100 && motion.running; ++i) {
+            wait(16)
+            const center = motion.screenCentre
+            verify(center.y >= Math.min(start.y, target.y) - 0.5 && center.y <= Math.max(start.y, target.y) + 0.5,
+                   "Closing card must not swoop upward beyond its direct return: " + center.y)
+            verify(center.x >= Math.min(start.x, target.x) - 0.5 && center.x <= Math.max(start.x, target.x) + 0.5,
+                   "Closing card must not be thrown sideways: " + center.x)
+            const distance = Math.hypot(center.x - target.x, center.y - target.y)
+            verify(distance <= previousDistance + 0.5, "Card recedes and travels directly home")
+            previousDistance = distance
+        }
         settled("clock"); settled("home")
     }
     // Home: swipe up opens the app drawer, swipe down opens search; both
@@ -1153,25 +1463,90 @@ TestCase {
         wait(20)
         verify(about.morph > 0 && about.morph < 1, "Reverses smoothly, no jump: " + about.morph)
         settled("about"); settled("home")
-        // A launch is critically damped: it fills the screen without growing
-        // past it (overshoot beyond the display read as a wobble).
+        // Launch is critically damped: no overshoot wobble on tap launch.
         click("clockApp")
         const clock = findChild(shell, "clockMotion")
         let peak = 0
-        for (let i = 0; i < 50 && clock.running; ++i) { peak = Math.max(peak, clock.morph); wait(16) }
-        verify(peak > 0.99 && peak <= 1.001, "Launch reaches full size without overshoot: " + peak)
+        for (let i = 0; i < 60 && clock.running; ++i) { peak = Math.max(peak, clock.morph); wait(16) }
+        verify(peak > 0.99 && peak <= 1.001, "Launch settles cleanly without wobble: " + peak)
         settled("clock")
         compare(clock.morph, 1)
+        // Slow close stays critically damped (no backward dip or bounce).
+        verify(shell.beginGesture("home"))
+        shell.gestureDistance = 140
+        shell.commitGesture(200, 0)
+        let slowMinWidth = 999, slowMaxHomeZoom = 0
+        for (let i = 0; i < 80 && (clock.running || shell.motionFor("home").running); ++i) {
+            slowMinWidth = Math.min(slowMinWidth, clock.cardRect.width)
+            slowMaxHomeZoom = Math.max(slowMaxHomeZoom, shell.homeZoom)
+            wait(16)
+        }
+        verify(slowMinWidth >= shell.appIconSize - 0.5, "Slow close does not dip below icon size: " + slowMinWidth)
+        verify(slowMaxHomeZoom <= 1.002, "Slow close does not overshoot Home zoom: " + slowMaxHomeZoom)
+        settled("clock"); settled("home")
+        // A fast close may settle the exiting app elastically, but must not
+        // transfer that bounce to the surrounding Home sheet.
+        click("clockApp"); settled("clock")
+        verify(shell.beginGesture("home"))
+        shell.gestureDistance = 140
+        const clockTarget = shell.iconPoint("clock")
+        shell.commitGesture(2400, 0)
+        let minWidth = 999, minHeight = 999, minY = 999, maxHomeZoom = 0
+        for (let i = 0; i < 80 && (clock.running || shell.motionFor("home").running); ++i) {
+            minWidth = Math.min(minWidth, clock.cardRect.width)
+            minHeight = Math.min(minHeight, clock.cardRect.height)
+            minY = Math.min(minY, clock.screenCentre.y)
+            maxHomeZoom = Math.max(maxHomeZoom, shell.homeZoom)
+            wait(16)
+        }
+        verify(minWidth <= shell.appIconSize + 0.5 && minWidth > shell.appIconSize * 0.90,
+               "Fast close settles gently near icon size without a pronounced depth dip: " + minWidth)
+        fuzzyCompare(minHeight, minWidth, 1.5, "Backwards depth dip stays square, not vertically squashed")
+        verify(minY >= clockTarget.y - 0.5, "Icon does not shoot upward past its slot: " + minY + " vs " + clockTarget.y)
+        verify(maxHomeZoom <= 1.002,
+               "Fast close must not bounce the Home sheet past its resting scale: " + maxHomeZoom)
+        settled("clock"); settled("home")
+    }
+
+    function test_appExitDoesNotBounceHomeSheet_data() {
+        return [{ tag: "upward", kind: "home", speed: 2400, lateral: 0 },
+                { tag: "diagonal", kind: "home", speed: 4000, lateral: 3000 },
+                { tag: "edge-back", kind: "back", speed: 4000, lateral: 0 }]
+    }
+    function test_appExitDoesNotBounceHomeSheet(data) {
+        unlock()
+        shell.reducedMotion = false
+        click("clockApp"); settled("clock"); settled("home")
+        verify(shell.beginGesture(data.kind))
+        shell.gestureDistance = 140
+        shell.commitGesture(data.speed, data.lateral)
+        const home = findChild(shell, "homeMotion")
+        let previous = shell.homeZoom
+        for (let i = 0; i < 100 && home.running; ++i) {
+            wait(16)
+            const current = shell.homeZoom
+            verify(current <= 1.002, "Home sheet must not overshoot: " + current)
+            verify(current >= previous - 0.002, "Home sheet must not rebound: " + previous + " -> " + current)
+            previous = current
+        }
+        settled("home"); settled("clock")
+        fuzzyCompare(shell.homeZoom, 1, 0.001)
     }
 
     function test_notificationCoverSheet() {
         unlock(); shell.reducedMotion = false
+        // Real unlock leaves lockMotion.offset at -height; pulling down the
+        // notification panel must still track the finger 1:1 from y = -height.
+        shell.demoLock(); settled("lock")
+        drag(180, 700, 0, -300, 8)
+        compare(shell.page, "home")
+        settled("home"); settled("lock")
         click("notesApp"); settled("notes")
         // Swiping down from the top (not the left part) pulls the lock screen down.
         drag(260, 10, 0, 200, 8, false)
         compare(shell.gesture, "notify")
         const lock = findChild(shell, "lockMotion")
-        verify(lock.shownY < 0 && lock.shownY > -shell.height, "Lock screen follows the finger down: " + lock.shownY)
+        fuzzyCompare(lock.shownY, -shell.height + 200, 2, "Notification panel follows the finger 1:1: " + lock.shownY)
         mouseRelease(shell, 260, 210)
         compare(shell.page, "lock"); compare(shell.coverReturn, "notes")
         settled("lock")
@@ -1188,6 +1563,14 @@ TestCase {
         drag(180, 700, 0, -300, 8)
         compare(shell.page, "notes", "Swipe up returns to the covered app")
         compare(shell.coverReturn, "")
+        settled("notes"); settled("lock")
+        // Pulling down a second time still tracks the finger immediately.
+        drag(260, 10, 0, 180, 6, false)
+        compare(shell.gesture, "notify")
+        fuzzyCompare(lock.shownY, -shell.height + 180, 2, "Second pull follows the finger 1:1: " + lock.shownY)
+        mouseRelease(shell, 260, 190)
+        settled("lock")
+        drag(180, 700, 0, -300, 8)
         settled("notes"); settled("lock")
         // The left part of the top edge still opens the control center.
         drag(60, 10, 0, 120, 5)
@@ -1408,14 +1791,145 @@ TestCase {
         verify(clock.timerRunning)
         clock.timerCancel()
     }
+    function test_seamlessEngineLayeringBlurAndCloseCorners() {
+        unlock(); shell.reducedMotion = false
+        // 1. Launching from App Library keeps the app above the launcher/search
+        // bar and never blurs the launching app with launcherReveal.
+        shell.openLauncher("drawer", 0)
+        tryCompare(shell, "launcherReveal", 1, 2000)
+        const sIcon = findChild(shell, "drawerApp_settings")
+        mouseClick(sIcon, sIcon.width / 2, sIcon.height / 2)
+        wait(40)
+        const settingsCard = findChild(shell, "settingsPage")
+        const bar = findChild(shell, "launcherBar")
+        verify(settingsCard.z > bar.z, "Launching app sits above the launcher search bar")
+        compare(shell.controlCenterBlur, 0, "Launcher reveal does not blur the launching app")
+        compare(settingsCard.layer.enabled, false, "Launching app is not blurred by launcherReveal")
+        settled("settings")
+        // 2. Closing via goHome rounds corners immediately and stays above the Home search pill.
+        shell.goHome()
+        wait(60)
+        const settingsMotion = findChild(shell, "settingsMotion")
+        verify(settingsMotion.cardRadius > 6, "Closing card rounds corners immediately: " + settingsMotion.cardRadius)
+        verify(settingsCard.z > bar.z, "Closing app stays above the Home search pill")
+        settled("settings"); settled("home")
+        // Moving pages while an app is closing: the flying card rides with the
+        // page's horizontal shift and lands cleanly on the moved icon.
+        click("clockApp"); settled("clock")
+        shell.goHome()
+        wait(40)
+        const clockMotion = findChild(shell, "clockMotion")
+        verify(clockMotion.active && clockMotion.running, "Clock card is mid-close")
+        const xBeforePage = clockMotion.screenCentre.x
+        // Drag Home sideways toward Today View while Clock is still flying home.
+        drag(60, 300, 140, 0, 5, false)
+        const shift = shell.pagerShift
+        verify(shift > 80, "Home page moved sideways: " + shift)
+        verify(clockMotion.livePagerDelta > 80, "Closing app tracks the live page shift: " + clockMotion.livePagerDelta)
+        verify(clockMotion.screenCentre.x > xBeforePage + 40,
+               "Closing app card moves sideways with the page: " + xBeforePage + " -> " + clockMotion.screenCentre.x)
+        mouseRelease(shell, 200, 300)
+        settled("clock"); settled("home")
+        // Swipe back to Home cleanly.
+        if (findChild(shell, "todayView").x > -shell.width / 2) {
+            drag(300, 300, -220, 0, 8, true)
+            tryVerify(() => findChild(shell, "todayView").x < -shell.width + 20, 3000)
+        }
+    }
+    function test_closePathReturnsDirectlyFromReleasePosition() {
+        function maxVertDeviation(app, dist, dx) {
+            shell.reducedMotion = true
+            shell.openPage("home")
+            shell.openPage(app, shell.iconPoint(app))
+            const m = shell.motionFor(app)
+            tryCompare(m, "running", false, 1000)
+            shell.reducedMotion = false
+            verify(shell.beginGesture("home"))
+            shell.gestureDistance = dist
+            shell.gestureDx = dx
+            shell.commitGesture(400, 0)
+            const p0x = m.screenCentre.x, p0y = m.screenCentre.y
+            const p1 = m.launchPoint
+            let maxDev = 0
+            for (let i = 0; i < 35 && m.running; ++i) {
+                const cx = m.screenCentre.x, cy = m.screenCentre.y
+                if (Math.abs(p1.x - p0x) > 5) {
+                    const tx = Math.max(0, Math.min(1, (cx - p0x) / (p1.x - p0x)))
+                    const dev = cy - (p0y + (p1.y - p0y) * tx)
+                    if (Math.abs(dev) > Math.abs(maxDev)) maxDev = dev
+                } else {
+                    const devX = cx - p0x
+                    if (Math.abs(devX) > Math.abs(maxDev)) maxDev = devX
+                }
+                wait(16)
+            }
+            settled(app); settled("home")
+            return maxDev
+        }
+        // 1. Middle icon released in the middle -> straight path.
+        verify(Math.abs(maxVertDeviation("notes", 120, 0)) < 0.5, "Middle icon follows a straight path")
+        // Top and bottom destinations use the same direct depth-first return,
+        // regardless of whether the release was above or below the icon.
+        const topCurve = maxVertDeviation("clock", 80, 20)
+        verify(Math.abs(topCurve) < 1, "Top icon returns directly without a swoop: " + topCurve)
+        const bottomDown = maxVertDeviation("settings", 140, 20)
+        verify(Math.abs(bottomDown) < 1, "Bottom icon returns directly without a swoop: " + bottomDown)
+        const topFromAbove = maxVertDeviation("clock", 320, 40)
+        verify(Math.abs(topFromAbove) < 1, "High release returns directly without a swoop: " + topFromAbove)
+    }
+    function test_fastSwipeProducesElasticOvershoot() {
+        unlock(); settled("home")
+        shell.reducedMotion = false
+        // 1. Fast pull-down on notification center carries velocity past 0 and settles back.
+        verify(shell.beginGesture("notify"))
+        shell.gestureDistance = 260
+        shell.commitGesture(2600, 0)
+        const lock = findChild(shell, "lockMotion")
+        let maxOffset = -999
+        for (let i = 0; i < 45 && lock.running; ++i) {
+            maxOffset = Math.max(maxOffset, lock.offset)
+            wait(16)
+        }
+        verify(maxOffset > 2, "Fast notification pull overshoots slightly before settling: " + maxOffset)
+        settled("lock")
+        drag(180, 700, 0, -300, 8)
+        settled("home"); settled("lock")
+        // 2. Fast pull-down on control center overshoots ccReveal past 1 before settling.
+        verify(shell.beginGesture("pull"))
+        shell.gestureDistance = 120
+        shell.commitGesture(2200, 0)
+        let maxCc = 0
+        for (let i = 0; i < 45; ++i) {
+            maxCc = Math.max(maxCc, shell.ccReveal)
+            wait(16)
+        }
+        verify(maxCc > 1.01, "Fast control center pull overshoots subtly past 1: " + maxCc)
+        settled("quick")
+        shell.goHome(); settled("home"); settled("quick")
+        // 3. Fast swipe into Search overshoots launcherReveal subtly past 1 before settling.
+        shell.openLauncher("search", 10)
+        let maxLauncher = 0
+        for (let i = 0; i < 45; ++i) {
+            maxLauncher = Math.max(maxLauncher, shell.launcherReveal)
+            wait(16)
+        }
+        verify(maxLauncher > 1.01, "Fast search swipe overshoots subtly past 1: " + maxLauncher)
+        shell.closeLauncher(); tryCompare(shell, "launcherMode", "", 2000)
+    }
     function test_todayViewPager() {
         unlock(); settled("home")
         shell.reducedMotion = false
+        const bar = findChild(shell, "launcherBar")
+        verify(bar.visible && bar.x > 0 && bar.x < shell.width, "Home search pill sits on Home")
         drag(60, 300, 200, 0, 8, true)
         tryVerify(() => findChild(shell, "todayView").x > -2 && findChild(shell, "todayView").x < 40, 3000)
         verify(findChild(shell, "todayWidget_notes").visible)
+        tryVerify(() => !bar.visible || bar.opacity < 0.01 || bar.x >= shell.width, 1000,
+                  "Home search pill does not stay over Today View")
         drag(300, 300, -200, 0, 8, true)
         tryVerify(() => findChild(shell, "todayView").x < -shell.width + 20, 3000)
+        tryVerify(() => bar.visible && bar.opacity > 0.99 && bar.x > 0 && bar.x < shell.width, 1000,
+                  "Home search pill returns with Home")
     }
     function test_lockFlashlight() {
         compare(shell.page, "lock")

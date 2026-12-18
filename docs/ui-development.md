@@ -1,5 +1,21 @@
 # Native shell development
 
+See [UI rendering guidelines](ui-rendering-guidelines.md) for the required
+semi-transparent backdrop materials and shared spring-animation rules.
+Home-item arrival is restrained (spread 0.12, growth 0.08, response 0.42,
+damping 0.94); the destination remains pinned during app landing. `GlassSurface`
+shares padded, rounded backdrop blur across search, keyboard, quick menus,
+gallery, banners, control-center tiles, sliders, and media panels.
+
+## Shared icon rendering
+
+`IconSurface.qml` owns artwork, live Calendar text, and the canonical press mask
+for home, search, and app-transition faces. All copies use the same SVG cache key
+and a stable, device-pixel-aware raster size (512–2048 pixels), rather than a
+192-pixel texture enlarged during launches. Resolution does not follow animated
+size, avoiding per-frame SVG reloads; cached textures use smooth mipmapped
+scaling. Existing source capture and gesture physics remain unchanged.
+
 ## Design direction
 
 **Widget/app consistency:** `AppStyle.js` shares Clock surfaces/accents,
@@ -326,3 +342,17 @@ Qt libraries, QML plugins, fonts and display platform (Wayland/X11 or a separate
 validated direct-display arrangement) must be supplied. The UI agent has not
 modified the VM or claimed a bootable native GUI guest. No persistence or secure
 session management should be inferred from this demo.
+
+## Sharpie shared motion engine
+
+Project-owned transitions use **Sharpie** (`Sharpie.qml`), the sole QML frame-animation
+driver. `MotionValue` keeps the analytical damped oscillator and retarget velocity;
+`MotionFollow` follows scalar destinations, `MotionColor` interpolates feedback,
+and `MotionPulse` subscribes repeating visual work to the same clock. The clock
+stops when there are no subscribers. Clock/stopwatch, notification expiration and
+cooldown timers remain functional timers; pointer tracking is immediate.
+
+Run `QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software
+/usr/lib/qt6/bin/qmltestrunner -input ui/tests` to check engine and interactions.
+External toolkit/app internals are not controlled by this engine. Guest OS builds
+retain a separately verified UI snapshot until it is deliberately updated.
