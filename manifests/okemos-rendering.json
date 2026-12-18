@@ -1,0 +1,16 @@
+{
+  "status": "uid1000-seat0-pixman-rendering-passed",
+  "evidence": "build/okemos-vm/sway-vt-fba0r07g/result.json",
+  "screenshot": {
+    "path": "build/okemos-vm/sway-vt-fba0r07g/guest-vt.ppm",
+    "sha256": "b255757b0cac8905e71459d3226b414e5242cf7647b0606ee1e2f91765d26669",
+    "width": 1280,
+    "height": 800,
+    "background_rgb": "204060"
+  },
+  "image_manifest": "manifests/okemos-graphics-pam-login.json",
+  "limitations": [
+    "GLES2 softpipe segfault at pipe_get_tile_rgba; not fixed",
+    "No external app/multiwindow or lock acceptance yet"
+  ]
+}

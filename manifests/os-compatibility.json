@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "buildroot_release": "2026.11",
+  "target_arch": "x86_64",
+  "components": {
+    "qt": {"candidate": "6.11.3", "evidence": "package/qt6/qt6.mk", "status": "source-reviewed"},
+    "compositor": {"candidates": ["Qt Wayland Compositor", "Weston with custom shell integration"], "selected": null},
+    "browser": {"candidate": "Cog/WPE WebKit", "selected": null, "limitation": "Browser UI/profile/download acceptance not established"},
+    "file_manager": {"candidate": "PCManFM", "selected": null, "limitation": "Toolkit/backend and XWayland requirements need verification"}
+  },
+  "checks": [
+    {"name": "target-qt-api", "status": "not-run", "environment": "source-review", "evidence_path": null},
+    {"name": "shell-qml-load", "status": "not-run", "environment": "guest", "evidence_path": null},
+    {"name": "accelerated-rendering", "status": "not-run", "environment": "guest", "evidence_path": null},
+    {"name": "two-client-window-activation", "status": "not-run", "environment": "guest", "evidence_path": null},
+    {"name": "enforced-session-lock", "status": "not-run", "environment": "guest", "evidence_path": null},
+    {"name": "browser-https-download", "status": "not-run", "environment": "guest", "evidence_path": null},
+    {"name": "file-manager-open", "status": "not-run", "environment": "guest", "evidence_path": null},
+    {"name": "stationary-frame-submission", "status": "not-run", "environment": "guest", "evidence_path": null}
+  ],
+  "decision": "blocked",
+  "blockers": ["No target Qt or graphical guest build performed", "Compositor/window/lock integration not selected", "Unmodified Cog has no browser chrome; PCManFM requires XWayland", "See docs/os-component-review.md for source-only findings"]
+}

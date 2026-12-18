@@ -1,0 +1,104 @@
+{
+  "status": "dependency-config-resolved-not-graphics-accepted",
+  "package_count": 154,
+  "versions": {
+    "sway": "1.12",
+    "wlroots": "0.20.2",
+    "qt6base": "6.11.3",
+    "mesa3d": "26.2.8",
+    "host-qemu": "11.0.0",
+    "linux-pam": "1.7.2"
+  },
+  "major_known_source_bytes": 310324734,
+  "source_sizes": [
+    {
+      "package": "qt6base",
+      "url": "https://download.qt.io/archive/qt/6.11/6.11.3/submodules/qtbase-everywhere-src-6.11.3.tar.xz",
+      "status": 200,
+      "bytes": 50715968,
+      "final_url": "https://ftp.jaist.ac.jp/pub/qtproject/archive/qt/6.11/6.11.3/submodules/qtbase-everywhere-src-6.11.3.tar.xz"
+    },
+    {
+      "package": "qt6declarative",
+      "url": "https://download.qt.io/archive/qt/6.11/6.11.3/submodules/qtdeclarative-everywhere-src-6.11.3.tar.xz",
+      "status": 200,
+      "bytes": 38795784,
+      "final_url": "https://ftp.jaist.ac.jp/pub/qtproject/archive/qt/6.11/6.11.3/submodules/qtdeclarative-everywhere-src-6.11.3.tar.xz"
+    },
+    {
+      "package": "qt6shadertools",
+      "url": "https://download.qt.io/archive/qt/6.11/6.11.3/submodules/qtshadertools-everywhere-src-6.11.3.tar.xz",
+      "status": 200,
+      "bytes": 1216920,
+      "final_url": "https://ftp.jaist.ac.jp/pub/qtproject/archive/qt/6.11/6.11.3/submodules/qtshadertools-everywhere-src-6.11.3.tar.xz"
+    },
+    {
+      "package": "qt6svg",
+      "url": "https://download.qt.io/archive/qt/6.11/6.11.3/submodules/qtsvg-everywhere-src-6.11.3.tar.xz",
+      "status": 200,
+      "bytes": 2341756,
+      "final_url": "https://ftp.jaist.ac.jp/pub/qtproject/archive/qt/6.11/6.11.3/submodules/qtsvg-everywhere-src-6.11.3.tar.xz"
+    },
+    {
+      "package": "qt6wayland",
+      "url": "https://download.qt.io/archive/qt/6.11/6.11.3/submodules/qtwayland-everywhere-src-6.11.3.tar.xz",
+      "status": 200,
+      "bytes": 905360,
+      "final_url": "https://ftp.jaist.ac.jp/pub/qtproject/archive/qt/6.11/6.11.3/submodules/qtwayland-everywhere-src-6.11.3.tar.xz"
+    },
+    {
+      "package": "mesa3d",
+      "url": "https://archive.mesa3d.org/mesa-26.2.8.tar.xz",
+      "status": 200,
+      "bytes": 68811796,
+      "final_url": "https://archive.mesa3d.org/mesa-26.2.8.tar.xz"
+    },
+    {
+      "package": "sway",
+      "url": "https://github.com/swaywm/sway/releases/download/1.12/sway-1.12.tar.gz",
+      "status": 200,
+      "bytes": 5637846,
+      "final_url": "https://release-assets.githubusercontent.com/github-production-release-asset/40217904/f152d795-41ac-4bde-ba99-a0f573b10a8f?sp=r&sv=2018-11-09&sr=b&spr=https&se=2026-12-18T06%3A58%3A37Z&rscd=attachment%3B+filename%3Dsway-1.12.tar.gz&rsct=application%2Foctet-stream&skoid=96c2d410-5711-43a1-aedd-ab1947aa7ab0&sktid=398a6654-997b-47e9-b12b-9515b896b4de&skt=2026-12-18T05%3A58%3A36Z&ske=2026-12-18T06%3A58%3A37Z&sks=b&skv=2018-11-09&sig=k5lNBF4EW6f%2FqaaVe3SQZR%2FOrdK5hvZQJeup1GJzJNc%3D&jwt=eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJpc3MiOiJnaXRodWIuY29tIiwiYXVkIjoicmVsZWFzZS1hc3NldHMuZ2l0aHVidXNlcmNvbnRlbnQuY29tIiwia2V5Ijoia2V5MSIsImV4cCI6MTc5NzU3NTMxNCwibmJmIjoxNzk3NTc1MDE0LCJwYXRoIjoicmVsZWFzZWFzc2V0cHJvZHVjdGlvbi5ibG9iLmNvcmUud2luZG93cy5uZXQifQ.53lnucUyKVg5XAPZ5JLHfzym5mh6RP9Jl-j0gksI1sg&response-content-disposition=attachment%3B%20filename%3Dsway-1.12.tar.gz&response-content-type=application%2Foctet-stream"
+    },
+    {
+      "package": "wlroots",
+      "url": "https://gitlab.freedesktop.org/wlroots/wlroots/-/releases/0.20.2/downloads/wlroots-0.20.2.tar.gz",
+      "status": 200,
+      "bytes": null,
+      "final_url": "https://gitlab.freedesktop.org/-/project/12103/uploads/6a56af9eafb5240d2823772aeb1e2e7d/wlroots-0.20.2.tar.gz"
+    },
+    {
+      "package": "host-qemu",
+      "url": "https://download.qemu.org/qemu-11.0.0.tar.xz",
+      "status": 200,
+      "bytes": 141387580,
+      "final_url": "https://download.qemu.org/qemu-11.0.0.tar.xz"
+    },
+    {
+      "package": "linux-pam",
+      "url": "https://github.com/linux-pam/linux-pam/releases/download/v1.7.2/Linux-PAM-1.7.2.tar.xz",
+      "status": 200,
+      "bytes": 511724,
+      "final_url": "https://release-assets.githubusercontent.com/github-production-release-asset/76264690/21acae76-a9fc-4e92-9dff-9aa359921302?sp=r&sv=2018-11-09&sr=b&spr=https&se=2026-12-18T07%3A23%3A05Z&rscd=attachment%3B+filename%3DLinux-PAM-1.7.2.tar.xz&rsct=application%2Foctet-stream&skoid=96c2d410-5711-43a1-aedd-ab1947aa7ab0&sktid=398a6654-997b-47e9-b12b-9515b896b4de&skt=2026-12-18T06%3A22%3A09Z&ske=2026-12-18T07%3A23%3A05Z&sks=b&skv=2018-11-09&sig=BI98uZUHSczFJv9IRjUioH7dBLVxgYwG6FjS9gP3%2Fw8%3D&jwt=eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJpc3MiOiJnaXRodWIuY29tIiwiYXVkIjoicmVsZWFzZS1hc3NldHMuZ2l0aHVidXNlcmNvbnRlbnQuY29tIiwia2V5Ijoia2V5MSIsImV4cCI6MTc5NzU3NTI5NiwibmJmIjoxNzk3NTc0OTk2LCJwYXRoIjoicmVsZWFzZWFzc2V0cHJvZHVjdGlvbi5ibG9iLmNvcmUud2luZG93cy5uZXQifQ.0hNOqboNVArKyVWOARWG4OeJTySmxDlhogFDgkyzcjc&response-content-disposition=attachment%3B%20filename%3DLinux-PAM-1.7.2.tar.xz&response-content-type=application%2Foctet-stream"
+    }
+  ],
+  "workspace_bytes": 13513128907,
+  "download_ledger": {
+    "received_bytes": 418926510
+  },
+  "resources": {
+    "free_bytes": 696694919168,
+    "available_memory_bytes": 14101303296,
+    "logical_cpus": 24
+  },
+  "remaining_workspace_bytes": 29436544053,
+  "remaining_download_bytes": 4949782610,
+  "limitations": [
+    "Not full source-size sum; wlroots lacks HEAD Content-Length",
+    "Buildroot wlroots recipe enables only drm/libinput backends and gles2 renderer; headless probe needs deliberate recipe override",
+    "Swaylock not packaged in Buildroot; authentication/ext-session-lock still requires verified source recipe and real guest tests",
+    "Cog lacks chrome; PCManFM requires XWayland; no browser/file-manager selection accepted",
+    "No LLVM selected; software Mesa performance remains unverified",
+    "Exact expanded/build size cannot be inferred from compressed source sizes"
+  ]
+}

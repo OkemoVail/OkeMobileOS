@@ -59,6 +59,10 @@ and the Apple App Store are not release requirements.
 - No Android runtime or Google Play dependency in native v1. No iOS runtime or
   promise to execute arbitrary IPAs.
 - No perfect external-app card animations, UI redesign, or animation tuning.
+- Later visual phase: exiting/closing an app must not add decorative bounce to
+  the surrounding apps sheet, deck, or home grid. Exit motion must not propagate
+  into the container. Intentional finger-tracking during gestures is distinct
+  from prohibited exit-triggered bounce. Do not tune this during native milestones.
 - No claims of phone readiness, cellular/camera support, secure app sandboxing, or
   measured phone battery life based on VM results.
 - No trading correctness or safety for apparent efficiency: do not disable thermal

@@ -1,0 +1,56 @@
+{
+  "schema_version": 1,
+  "status": "built-not-guest-accepted",
+  "buildroot_release": "2026.11",
+  "target_arch": "x86_64",
+  "build": {
+    "returncode": 0,
+    "started_at": "2026-12-18T05:33:50.581481+00:00",
+    "finished_at": "2026-12-18T05:57:53.188078+00:00",
+    "result_basis": "Harness completion notification and build log; shared build-result.json was subsequently replaced by legal-info action",
+    "log_path": "build/okemos-x86_64/build.log"
+  },
+  "artifacts": [
+    {
+      "path": "artifacts/okemos-console-initial/bzImage",
+      "bytes": 6718464,
+      "sha256": "42d2392290e837abcd997cb02b0d3465d8a2f4b8038683eb02bf4953e132e754",
+      "identity": "Linux x86 bzImage 6.18.7"
+    },
+    {
+      "path": "artifacts/okemos-console-initial/rootfs.ext2",
+      "bytes": 62914560,
+      "sha256": "4a2418f1909fc50cacdbfa0546b8b401514c103f6077497c5774388cd2cf4251",
+      "identity": "ext2 rootfs; /usr/lib/os-release reports Buildroot 2026.11; /sbin/init links to ../lib/systemd/systemd"
+    }
+  ],
+  "legal_info": {
+    "returncode": 0,
+    "result_path": "build/okemos-x86_64/build-result.json",
+    "log_path": "build/okemos-x86_64/legal-info.log",
+    "target_manifest": "build/okemos-x86_64/legal-info/manifest.csv",
+    "host_manifest": "build/okemos-x86_64/legal-info/host-manifest.csv",
+    "target_package_rows": 14,
+    "host_package_rows": 48,
+    "limitations": [
+      "Buildroot source code not saved in legal-info bundle; original pinned archive retained separately",
+      "Linux license files lack recipe hash entries",
+      "Collected inventory is not a release-compliance determination"
+    ]
+  },
+  "post_legal_info_resource_snapshot": {
+    "owned_apparent_bytes": 12615434377,
+    "tracked_transfer_bytes": 406444177,
+    "free_workspace_bytes": 696960176128,
+    "available_memory_bytes": 14415831040
+  },
+  "guest_boot": "observed-serial-login-prompt-under-tcg",
+  "guest_boot_evidence": "build/okemos-vm/console-utvrkuya/serial.log",
+  "blockers": [
+    "Original private QEMU now explicitly authorized and verified; only serial display backend available",
+    "Initial image has no non-root session; subsequent accounts image console acceptance is tracked separately",
+    "No graphical recovery, locking or update acceptance",
+    "Graphical component compatibility remains blocked",
+    "Current rootfs still carries Buildroot os-release branding; root login disabled"
+  ]
+}

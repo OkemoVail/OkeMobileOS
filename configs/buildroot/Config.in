@@ -1,0 +1,4 @@
+menu "okemOS"
+source "$BR2_EXTERNAL_OKEMOS_PATH/package/okemos-swaylock/Config.in"
+source "$BR2_EXTERNAL_OKEMOS_PATH/package/okemos-ui/Config.in"
+endmenu

@@ -1,0 +1,37 @@
+{
+  "result": {
+    "status": "failed",
+    "action": "rebuild-qt-deps",
+    "command": [
+      "make",
+      "-C",
+      "/home/okemo/.local/share/opencode/worktree/005e75/working-os-foundation/sources/buildroot-2026.11/tree",
+      "O=/home/okemo/.local/share/opencode/worktree/005e75/working-os-foundation/build/okemos-x86_64",
+      "BR2_JLEVEL=4",
+      "BR2_DL_DIR=/home/okemo/.local/share/opencode/worktree/005e75/working-os-foundation/build/okemos-downloads/packages",
+      "BR2_WGET=/usr/bin/python3 -m okemos_build.downloads",
+      "BR2_GIT=/usr/bin/python3 -m okemos_build.downloads --unsupported-backend",
+      "BR2_SVN=/usr/bin/python3 -m okemos_build.downloads --unsupported-backend",
+      "BR2_CVS=/usr/bin/python3 -m okemos_build.downloads --unsupported-backend",
+      "BR2_BZR=/usr/bin/python3 -m okemos_build.downloads --unsupported-backend",
+      "BR2_HG=/usr/bin/python3 -m okemos_build.downloads --unsupported-backend",
+      "BR2_CURL=/usr/bin/python3 -m okemos_build.downloads --unsupported-backend",
+      "BR2_SCP=/usr/bin/python3 -m okemos_build.downloads --unsupported-backend",
+      "BR2_SFTP=/usr/bin/python3 -m okemos_build.downloads --unsupported-backend",
+      "BR2_EXTERNAL=/home/okemo/.local/share/opencode/worktree/005e75/working-os-foundation/configs/buildroot",
+      "-j4",
+      "pcre2-reconfigure",
+      "all"
+    ],
+    "started_at": "2026-12-18T07:15:54.133678+00:00",
+    "finished_at": "2026-12-18T07:45:12.899172+00:00",
+    "returncode": 2,
+    "timed_out": false,
+    "stop_reason": null,
+    "log_path": "/home/okemo/.local/share/opencode/worktree/005e75/working-os-foundation/build/okemos-x86_64/rebuild-qt-deps.log"
+  },
+  "failure": "192MiB ext2 population exhausted blocks; target payload212850242bytes",
+  "compilation": "Qt target packages completed before filesystem packing",
+  "next_stage_estimate": "UI+lock compile plus320MiBroot generation and two preserved/VM copies <=1GiB extra apparent estimate, not guarantee; current remaining~4.12GiB; global monitor binding",
+  "limitations": "No browser or large file-manager build fits this remaining envelope"
+}

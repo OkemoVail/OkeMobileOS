@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "status": "official-https-verified-staged",
+  "candidate_release": "2026.11",
+  "release_metadata_url": "https://buildroot.org/download.html",
+  "candidate_archive_url": "https://buildroot.org/downloads/buildroot-2026.11.tar.xz",
+  "candidate_signature_url": "https://buildroot.org/downloads/buildroot-2026.11.tar.xz.sign",
+  "sha256": "55ca95e9c864403ebd87e346110a68d8c079644e9922cd886872674e4797d616",
+  "signer_fingerprint": "AB07D806D2CE741FB886EE50B025BA8B59C36319",
+  "key_source_url": "https://buildroot.org/~jacmet/pubkey.gpg",
+  "trust_basis": "Release metadata and key obtained from official HTTPS buildroot.org endpoints; not independently corroborated out-of-band.",
+  "signature_format": "OpenPGP clearsigned checksum statement",
+  "archive_path": "build/okemos-downloads/buildroot-2026.11.tar.xz",
+  "statement_path": "/tmp/opencode/buildroot-2026.11.tar.xz.sign",
+  "keyring_path": "/tmp/opencode/buildroot-release-keyring.gpg",
+  "source_path": "sources/buildroot-2026.11/tree",
+  "checked_at": "2026-12-18",
+  "candidate_qt_version": "6.11.3",
+  "qt_source_review_url": "https://raw.githubusercontent.com/buildroot/buildroot/2026.11/package/qt6/qt6.mk",
+  "blocker": "No independent out-of-band key corroboration. Source tree staged using anchored writes and no-replace publication; build and guest checks not yet run."
+}
